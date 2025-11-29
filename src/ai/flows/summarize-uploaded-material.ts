@@ -36,7 +36,7 @@ const prompt = ai.definePrompt({
   name: 'summarizeUploadedMaterialPrompt',
   input: {schema: SummarizeUploadedMaterialInputSchema},
   output: {schema: SummarizeUploadedMaterialOutputSchema},
-  prompt: `You are an expert summarizer of PDF documents.  Create a concise and informative summary of the document.\n\nDocument: {{media url=pdfDataUri}}`,
+  prompt: `You are an expert summarizer of PDF documents. First, identify the primary language of the document. Then, create a concise and informative summary of the document in that same language.\n\nDocument: {{media url=pdfDataUri}}`,
 });
 
 const summarizeUploadedMaterialFlow = ai.defineFlow(
