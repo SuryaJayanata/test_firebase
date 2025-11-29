@@ -11,7 +11,6 @@ import { autoGradeStudentSubmission } from '@/ai/flows/auto-grade-student-submis
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { format } from 'date-fns';
 import { AppealGradeModal } from './appeal-grade-modal';
-import { appeals as initialAppealsData } from '@/lib/data';
 
 type SubmissionSectionProps = {
     assignment: Assignment;
@@ -20,13 +19,14 @@ type SubmissionSectionProps = {
 };
 
 export function SubmissionSection({ assignment, initialSubmissions, students }: SubmissionSectionProps) {
-    const { user } = useAuth();
+    const { user, data, setData } = useAuth();
     const { toast } = useToast();
-    const [submissions, setSubmissions] = useState(initialSubmissions);
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isAppealModalOpen, setAppealModalOpen] = useState(false);
-    const [appeals, setAppeals] = useState(initialAppealsData);
+    
+    const submissions = data.submissions.filter(s => s.assignmentId === assignment.id);
+    const appeals = data.appeals;
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         if (event.target.files && event.target.files[0]) {
@@ -51,8 +51,7 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 grade: null,
             };
             
-            // In a real app, this would be an API call
-            setSubmissions(prev => [...prev, newSubmission]);
+            setData({ submissions: [...data.submissions, newSubmission] });
             setSelectedFile(null);
             setIsLoading(prev => ({ ...prev, upload: false }));
             toast({
@@ -75,12 +74,12 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
         setIsLoading(prev => ({ ...prev, [submission.id]: true }));
         try {
             const result = await autoGradeStudentSubmission({
-                submissionDataUri: submission.pdfDataUri, // This would be the real data URI
+                submissionDataUri: submission.pdfDataUri,
                 keywords: assignment.keywords,
             });
             
-            // In a real app, you'd save this to a database
-            setSubmissions(prev => prev.map(s => s.id === submission.id ? { ...s, grade: { score: result.grade, reasoning: result.reasoning, gradedAt: new Date().toISOString() } } : s));
+            const updatedSubmissions = data.submissions.map(s => s.id === submission.id ? { ...s, grade: { score: result.grade, reasoning: result.reasoning, gradedAt: new Date().toISOString() } } : s);
+            setData({ submissions: updatedSubmissions });
 
             toast({ title: 'Grading Complete', description: `Score: ${result.grade}` });
         } catch (error) {
@@ -89,10 +88,6 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
         } finally {
              setIsLoading(prev => ({ ...prev, [submission.id]: false }));
         }
-    };
-    
-    const handleAppealSubmitted = (newAppeal: Appeal) => {
-        setAppeals(prev => [...prev, newAppeal]);
     };
 
     if (!user) return null;
@@ -173,7 +168,6 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                         isOpen={isAppealModalOpen}
                         setIsOpen={setAppealModalOpen}
                         submission={mySubmission}
-                        onAppealSubmitted={handleAppealSubmitted}
                     />
                 )}
             </>

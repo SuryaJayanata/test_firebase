@@ -1,10 +1,9 @@
-'use client';
+"use client";
 import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
 import type { Class, User } from '@/lib/types';
-import { classes as globalClasses } from '@/lib/data'; // Import global data
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, User as UserIcon } from 'lucide-react';
@@ -17,21 +16,18 @@ type ClassListProps = {
 };
 
 export function ClassList({ initialClasses, allUsers }: ClassListProps) {
-  const { user } = useAuth();
-  const [classes, setClasses] = useState(initialClasses);
+  const { user, data, setData } = useAuth();
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
 
   if (!user) return null;
 
   const handleClassCreated = (newClass: Class) => {
-    // Add to global data store and update local state
-    globalClasses.push(newClass);
-    setClasses(prev => [...prev, newClass]);
+    setData({ classes: [...data.classes, newClass] });
   };
 
   const relevantClasses = user.role === 'Guru' 
-    ? classes.filter(c => c.guruId === user.id)
-    : classes.filter(c => c.studentIds.includes(user.id));
+    ? data.classes.filter(c => c.guruId === user.id)
+    : data.classes.filter(c => c.studentIds.includes(user.id));
     
   const getGuruName = (guruId: string) => {
     return allUsers.find(u => u.id === guruId)?.name || 'Unknown';

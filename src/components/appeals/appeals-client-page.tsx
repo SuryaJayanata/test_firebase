@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react';
+import { useAuth } from '@/hooks/use-auth';
 import type { Appeal, Submission, User, Assignment, Class } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -26,22 +26,26 @@ export function AppealsClientPage({
     allAssignments,
     allClasses,
 }: AppealsClientPageProps) {
-    const [appeals, setAppeals] = useState(initialAppeals);
-    const [submissions, setSubmissions] = useState(allSubmissions);
+    const { data, setData } = useAuth();
     const { toast } = useToast();
+    
+    const appeals = data.appeals;
+    const submissions = data.submissions;
 
     const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
 
     const handleFinalizeGrade = (appealId: string, submissionId: string, newGrade: number) => {
         // Update submission grade
-        setSubmissions(prevSubs => prevSubs.map(sub => 
+        const updatedSubmissions = submissions.map(sub => 
             sub.id === submissionId ? { ...sub, grade: { ...sub.grade!, score: newGrade } } : sub
-        ));
+        );
 
         // Update appeal status
-        setAppeals(prevAppeals => prevAppeals.map(app =>
+        const updatedAppeals = appeals.map(app =>
             app.id === appealId ? { ...app, status: 'Reviewed' } : app
-        ));
+        );
+        
+        setData({ submissions: updatedSubmissions, appeals: updatedAppeals });
 
         toast({
             title: "Grade Finalized",
@@ -50,9 +54,10 @@ export function AppealsClientPage({
     };
 
     const handleRejectAppeal = (appealId: string) => {
-        setAppeals(prevAppeals => prevAppeals.map(app =>
+        const updatedAppeals = appeals.map(app =>
             app.id === appealId ? { ...app, status: 'Reviewed' } : app
-        ));
+        );
+        setData({ appeals: updatedAppeals });
          toast({
             title: "Appeal Rejected",
             description: "The appeal has been rejected and closed."

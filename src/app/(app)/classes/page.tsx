@@ -1,19 +1,13 @@
-// This page will be a server component that fetches initial data
-// and passes it to a client component to handle interactions.
-import {
-  classes,
-  users,
-} from '@/lib/data';
+"use client";
+import { useAuth } from '@/hooks/use-auth';
 import { ClassList } from '@/components/class/class-list';
 
-export default async function ClassesPage() {
-  // We pass all data, the client component will filter based on the logged in user
-  const all_classes = classes;
-  const all_users = users;
+export default function ClassesPage() {
+  const { data } = useAuth();
 
   return (
     <div className="container mx-auto">
-      <ClassList initialClasses={all_classes} allUsers={all_users} />
+      <ClassList initialClasses={data.classes} allUsers={data.users} />
     </div>
   );
 }

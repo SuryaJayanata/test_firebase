@@ -1,18 +1,23 @@
+"use client";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
-import { assignments, submissions, classes } from "@/lib/data";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { GradesChart } from "./grades-chart";
 import { ArrowRight, FileText } from "lucide-react";
 
 export function SiswaDashboard() {
-  const studentId = 'user-3'; // Mock logged-in student
+  const { user, data } = useAuth();
   
-  const studentSubmissions = submissions.filter(s => s.studentId === studentId);
+  if (!user) return null;
+  
+  const { assignments, submissions, classes } = data;
+  
+  const studentSubmissions = submissions.filter(s => s.studentId === user.id);
   const submittedAssignmentIds = studentSubmissions.map(s => s.assignmentId);
 
-  const studentClasses = classes.filter(c => c.studentIds.includes(studentId));
+  const studentClasses = classes.filter(c => c.studentIds.includes(user.id));
   const studentClassIds = studentClasses.map(c => c.id);
 
   const pendingAssignments = assignments.filter(a => 
@@ -21,8 +26,9 @@ export function SiswaDashboard() {
     new Date(a.dueDate) > new Date()
   );
 
-  const averageGrade = studentSubmissions.length > 0 
-    ? studentSubmissions.reduce((acc, s) => acc + (s.grade?.score || 0), 0) / studentSubmissions.filter(s => s.grade).length
+  const gradedSubmissions = studentSubmissions.filter(s => s.grade);
+  const averageGrade = gradedSubmissions.length > 0 
+    ? gradedSubmissions.reduce((acc, s) => acc + (s.grade?.score || 0), 0) / gradedSubmissions.length
     : 0;
 
   return (

@@ -19,23 +19,25 @@ type AssignmentSectionProps = {
 }
 
 export function AssignmentSection({ classId, initialAssignments, initialSubmissions }: AssignmentSectionProps) {
-    const { user } = useAuth();
-    const [assignments, setAssignments] = useState(initialAssignments);
+    const { user, data, setData } = useAuth();
     const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+    
+    const assignments = data.assignments.filter(a => a.classId === classId);
+    const submissions = data.submissions;
 
     const handleAssignmentCreated = (newAssignment: Assignment) => {
-        setAssignments(prev => [...prev, newAssignment]);
+        setData({ assignments: [...data.assignments, newAssignment] });
     };
 
     if (!user) return null;
 
     const getSubmissionStatus = (assignmentId: string) => {
         if (user.role === 'Guru') {
-             const submissionsForAssignment = initialSubmissions.filter(s => s.assignmentId === assignmentId);
+             const submissionsForAssignment = submissions.filter(s => s.assignmentId === assignmentId);
              return { status: "Submissions", count: submissionsForAssignment.length, icon: Send };
         }
         
-        const submission = initialSubmissions.find(s => s.assignmentId === assignmentId && s.studentId === user.id);
+        const submission = submissions.find(s => s.assignmentId === assignmentId && s.studentId === user.id);
         if (submission) {
             return { status: "Submitted", score: submission.grade?.score, icon: CheckCircle };
         }
@@ -73,7 +75,7 @@ export function AssignmentSection({ classId, initialAssignments, initialSubmissi
                                                 <Badge variant={status.status === 'Submitted' ? 'secondary' : 'outline'} className="py-2 px-3">
                                                     <status.icon className="mr-2 h-4 w-4" />
                                                     {status.status}
-                                                    {status.score && ` - ${status.score}`}
+                                                    {status.score !== undefined && ` - ${status.score}`}
                                                 </Badge>
                                             ) : (
                                                  <Badge variant="outline" className="py-2 px-3">

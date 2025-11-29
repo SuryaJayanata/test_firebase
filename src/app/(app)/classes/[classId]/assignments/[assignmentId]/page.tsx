@@ -1,23 +1,43 @@
-import { assignments, submissions, users, classes } from '@/lib/data';
+"use client";
+
+import { useAuth } from '@/hooks/use-auth';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SubmissionSection } from '@/components/assignment/submission-section';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type AssignmentPageProps = {
     params: { classId: string; assignmentId: string; };
 };
 
-export default async function AssignmentPage({ params }: AssignmentPageProps) {
-    const assignment = assignments.find(a => a.id === params.assignmentId && a.classId === params.classId);
+export default function AssignmentPage({ params }: AssignmentPageProps) {
+    const { data, loading } = useAuth();
+    
+    if (loading) {
+        return (
+             <div className="space-y-6">
+                <Card>
+                    <CardHeader>
+                        <Skeleton className="h-4 w-1/4" />
+                        <Skeleton className="h-8 w-3/4" />
+                        <Skeleton className="h-4 w-1/2" />
+                    </CardHeader>
+                </Card>
+                <Skeleton className="h-96 w-full" />
+            </div>
+        )
+    }
+    
+    const assignment = data.assignments.find(a => a.id === params.assignmentId && a.classId === params.classId);
 
     if (!assignment) {
         notFound();
     }
     
-    const classData = classes.find(c => c.id === params.classId);
-    const assignmentSubmissions = submissions.filter(s => s.assignmentId === assignment.id);
-    const studentUsers = users.filter(u => classData?.studentIds.includes(u.id));
+    const classData = data.classes.find(c => c.id === params.classId);
+    const assignmentSubmissions = data.submissions.filter(s => s.assignmentId === assignment.id);
+    const studentUsers = data.users.filter(u => classData?.studentIds.includes(u.id));
 
     return (
         <div className="space-y-6">

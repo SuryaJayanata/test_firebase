@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import { useAuth } from "@/hooks/use-auth"
 import type { Appeal, Submission } from "@/lib/types"
 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -12,10 +13,10 @@ type AppealGradeModalProps = {
   isOpen: boolean
   setIsOpen: (isOpen: boolean) => void
   submission: Submission
-  onAppealSubmitted: (newAppeal: Appeal) => void
 }
 
-export function AppealGradeModal({ isOpen, setIsOpen, submission, onAppealSubmitted }: AppealGradeModalProps) {
+export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeModalProps) {
+  const { data, setData } = useAuth();
   const [message, setMessage] = useState("")
   const { toast } = useToast()
 
@@ -38,7 +39,7 @@ export function AppealGradeModal({ isOpen, setIsOpen, submission, onAppealSubmit
       createdAt: new Date().toISOString(),
     }
 
-    onAppealSubmitted(newAppeal)
+    setData({ appeals: [...data.appeals, newAppeal] });
     toast({
         title: "Banding Terkirim",
         description: "Banding Anda telah dikirim untuk ditinjau.",

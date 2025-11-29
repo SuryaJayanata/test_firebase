@@ -1,4 +1,6 @@
-import { classes, materials, assignments, submissions } from '@/lib/data';
+"use client";
+
+import { useAuth } from '@/hooks/use-auth';
 import { notFound } from 'next/navigation';
 import Image from 'next/image';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,21 +8,40 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MaterialSection } from '@/components/material/material-section';
 import { AssignmentSection } from '@/components/assignment/assignment-section';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type ClassPageProps = {
     params: { classId: string };
 };
 
-export default async function ClassPage({ params }: ClassPageProps) {
-    const classData = classes.find(c => c.id === params.classId);
+export default function ClassPage({ params }: ClassPageProps) {
+    const { data, loading } = useAuth();
+    
+    if (loading) {
+        return (
+            <div className="space-y-6">
+                <Card className="overflow-hidden">
+                     <Skeleton className="h-48 w-full" />
+                     <CardHeader>
+                        <Skeleton className="h-8 w-3/4 mb-2" />
+                        <Skeleton className="h-4 w-1/2" />
+                     </CardHeader>
+                </Card>
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-64 w-full" />
+            </div>
+        )
+    }
+
+    const classData = data.classes.find(c => c.id === params.classId);
 
     if (!classData) {
         notFound();
     }
 
-    const classMaterials = materials.filter(m => m.classId === classData.id);
-    const classAssignments = assignments.filter(a => a.classId === classData.id);
-    const classSubmissions = submissions.filter(s => classAssignments.some(a => a.id === s.assignmentId));
+    const classMaterials = data.materials.filter(m => m.classId === classData.id);
+    const classAssignments = data.assignments.filter(a => a.classId === classData.id);
+    const classSubmissions = data.submissions.filter(s => classAssignments.some(a => a.id === s.assignmentId));
 
     return (
         <div className="space-y-6">

@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 export default function LoginPage() {
   const { login } = useAuth();
   const { toast } = useToast();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState('guru@example.com');
 
   const handleLogin = () => {
     const success = login(email);

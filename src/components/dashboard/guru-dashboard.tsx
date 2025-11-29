@@ -1,5 +1,6 @@
+"use client";
 import Link from "next/link";
-import { classes, appeals, submissions, users } from "@/lib/data";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -7,7 +8,13 @@ import { ArrowRight, BookCopy, MessageSquareWarning } from "lucide-react";
 import Image from "next/image";
 
 export function GuruDashboard() {
-  const guruClasses = classes.filter(c => c.guruId === 'user-2'); // Mock logged in Guru
+  const { user, data } = useAuth();
+  
+  if (!user) return null;
+  
+  const { classes, appeals, submissions, users } = data;
+
+  const guruClasses = classes.filter(c => c.guruId === user.id);
   const pendingAppeals = appeals.filter(a => a.status === 'Pending');
 
   return (
@@ -40,6 +47,9 @@ export function GuruDashboard() {
                 </Card>
               </Link>
             ))}
+             {guruClasses.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center md:col-span-2 py-4">You haven't created any classes yet.</p>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -66,7 +76,7 @@ export function GuruDashboard() {
                         {pendingAppeals.map(appeal => {
                             const submission = submissions.find(s => s.id === appeal.submissionId);
                             const student = users.find(u => u.id === appeal.studentId);
-                            const studentClass = classes.find(c => c.studentIds.includes(appeal.studentId));
+                            const studentClass = classes.find(c => submission && c.id === submission.assignmentId);
 
                             return (
                                 <TableRow key={appeal.id}>

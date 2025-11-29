@@ -1,7 +1,8 @@
 import type { User, Class, Assignment, Submission, Appeal, Material } from './types';
 
-// Data is now managed by the user's actions in the app.
-// These are initialized as empty arrays.
+// This file now provides the initial structure for the in-memory data store.
+// The actual data will be managed by the AuthProvider and stored in localStorage.
+// You can seed initial data within the AuthProvider if needed.
 
 export let users: User[] = [];
 
