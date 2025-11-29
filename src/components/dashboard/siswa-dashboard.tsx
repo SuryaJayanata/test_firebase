@@ -1,3 +1,4 @@
+
 "use client";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
@@ -29,6 +30,7 @@ export function SiswaDashboard() {
   const { data: studentSubmissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
   const { data: studentClasses, isLoading: loadingClasses } = useCollection<Class>(classesQuery);
 
+  // This is inefficient. Ideally, assignments would be fetched based on classIds.
   const assignmentsQuery = useMemoFirebase(() => {
     if(!firestore) return null;
     return collectionGroup(firestore, 'assignments');

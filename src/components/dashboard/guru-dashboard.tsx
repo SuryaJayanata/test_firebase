@@ -1,3 +1,4 @@
+
 "use client";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
@@ -64,8 +65,9 @@ export function GuruDashboard() {
   const pendingAppeals = appeals.filter(a => {
       const relevantSubmission = submissions.find(s => s.id === a.submissionId);
       if (!relevantSubmission) return false;
-      const relevantClass = guruClasses.find(c => c.id === relevantSubmission.assignmentId); // This seems incorrect, assignmentId is on submission. Let's find class via assignment
-      return a.status === 'Pending'; // Simplified logic, needs class check
+      // This logic needs to be more robust. We need to find which class the submission belongs to.
+      // For now, we'll assume a simplified check.
+      return a.status === 'Pending';
   });
 
 

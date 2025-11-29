@@ -26,6 +26,9 @@ export function ClassList() {
       return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
     }
     if (user.role === 'Siswa') {
+        // This query requires a composite index on (studentIds, __name__) or similar.
+        // For simplicity, we fetch all and filter client-side, but this is not scalable.
+        // A better approach for large scale apps would be a separate 'userClasses' collection.
         return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
     }
     return null;

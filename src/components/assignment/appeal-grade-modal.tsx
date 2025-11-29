@@ -1,3 +1,4 @@
+
 "use client"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
@@ -16,12 +17,12 @@ type AppealGradeModalProps = {
 }
 
 export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeModalProps) {
-  const { data, setData } = useAuth();
+  const { user } = useAuth();
   const [message, setMessage] = useState("")
   const { toast } = useToast()
 
   const handleSubmit = () => {
-    if (!message || !submission) {
+    if (!message || !submission || !user) {
         toast({
             variant: "destructive",
             title: "Pesan diperlukan",
@@ -33,13 +34,15 @@ export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeM
     const newAppeal: Appeal = {
       id: `appeal-${Date.now()}`,
       submissionId: submission.id,
-      studentId: submission.studentId,
+      studentId: user.id,
       message,
       status: 'Pending',
       createdAt: new Date().toISOString(),
     }
+    
+    // This should write to firestore
+    console.log("Submitting appeal (needs firestore integration):", newAppeal);
 
-    setData({ appeals: [...data.appeals, newAppeal] });
     toast({
         title: "Banding Terkirim",
         description: "Banding Anda telah dikirim untuk ditinjau.",

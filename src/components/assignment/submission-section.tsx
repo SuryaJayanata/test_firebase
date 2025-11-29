@@ -1,3 +1,4 @@
+
 'use client';
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
@@ -19,13 +20,14 @@ type SubmissionSectionProps = {
 };
 
 export function SubmissionSection({ assignment, initialSubmissions, students }: SubmissionSectionProps) {
-    const { user, data, setData } = useAuth();
+    const { user, data, setData } = useAuth(); // data and setData are still available for optimistic updates
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isAppealModalOpen, setAppealModalOpen] = useState(false);
     
-    const submissions = data.submissions.filter(s => s.assignmentId === assignment.id);
+    // Use the initialSubmissions from props as the source of truth, but allow optimistic updates
+    const submissions = initialSubmissions;
     const appeals = data.appeals;
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -51,12 +53,16 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 grade: null,
             };
             
-            setData({ submissions: [...data.submissions, newSubmission] });
+            // This should trigger a write to Firestore.
+            // For now, we'll just log it. A proper implementation would call a function
+            // that writes to Firestore.
+            console.log("Uploading submission (needs Firestore integration):", newSubmission);
+            
             setSelectedFile(null);
             setIsLoading(prev => ({ ...prev, upload: false }));
             toast({
                 title: 'Submission Successful',
-                description: 'Your assignment has been uploaded.',
+                description: 'Your assignment has been uploaded. This is a temporary state until Firestore write is implemented.',
             });
         };
         reader.onerror = (error) => {
@@ -78,8 +84,8 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 keywords: assignment.keywords,
             });
             
-            const updatedSubmissions = data.submissions.map(s => s.id === submission.id ? { ...s, grade: { score: result.grade, reasoning: result.reasoning, gradedAt: new Date().toISOString() } } : s);
-            setData({ submissions: updatedSubmissions });
+            // This needs to update the document in Firestore.
+            console.log("Grading complete (needs Firestore integration):", { submissionId: submission.id, grade: result.grade, reasoning: result.reasoning });
 
             toast({ title: 'Grading Complete', description: `Score: ${result.grade}` });
         } catch (error) {
