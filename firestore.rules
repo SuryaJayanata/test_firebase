@@ -12,16 +12,22 @@ service cloud.firestore {
     }
     
     function isGuru() {
-        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Guru';
+        // Use exists() instead of get() for security and efficiency
+        return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Guru';
     }
 
+    // Rule for the 'users' collection
     match /users/{userId} {
       allow read, write: if isOwner(userId);
-      allow list: if false; 
+      allow list: if false; // Disallow listing all users for security
     }
 
+    // Rule for collection group 'classes'
     match /{path=**}/classes/{classId} {
-      allow read: if isSignedIn();
+      // Allow signed-in users to list classes (for ClassList component)
+      // Specific document reads/writes are handled below
+      allow list, read: if isSignedIn();
       allow write: if isGuru() && request.resource.data.guruId == request.auth.uid;
     }
     
