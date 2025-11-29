@@ -74,27 +74,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user, loading, router, pathname]);
 
   // Data Fetching Hooks
-  const usersQuery = useMemoFirebase(() => (user?.role === 'Admin' ? collection(firestore, 'users') : null), [user, firestore]);
+  const usersQuery = useMemoFirebase(() => {
+      if (!firestore || user?.role !== 'Admin') return null;
+      return collection(firestore, 'users');
+  }, [user, firestore]);
   const { data: usersData } = useCollection<User>(usersQuery);
 
   const classesQuery = useMemoFirebase(() => {
-    if (!user?.id || !firestore) return null;
-    return user.role === 'Guru'
-      ? query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id))
-      : query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
-  }, [user, firestore]);
+    if (!firestore || !user?.id) return null;
+    if (user.role === 'Guru') {
+      return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
+    }
+    if (user.role === 'Siswa') {
+        return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
+    }
+    return null;
+  }, [user?.id, user?.role, firestore]);
   const { data: classesData } = useCollection<Class>(classesQuery);
   
   const classIds = useMemo(() => classesData?.map(c => c.id) ?? [], [classesData]);
 
   const materialsQuery = useMemoFirebase(() => {
-    if (!classIds || classIds.length === 0 || !firestore) return null;
+    if (!firestore || classIds.length === 0) return null;
     return query(collectionGroup(firestore, 'materials'), where('classId', 'in', classIds));
   }, [classIds, firestore]);
   const { data: materialsData } = useCollection<Material>(materialsQuery);
   
   const assignmentsQuery = useMemoFirebase(() => {
-     if (!classIds || classIds.length === 0 || !firestore) return null;
+     if (!firestore || classIds.length === 0) return null;
     return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', classIds));
   }, [classIds, firestore]);
   const { data: assignmentsData } = useCollection<Assignment>(assignmentsQuery);
@@ -102,18 +109,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const assignmentIds = useMemo(() => assignmentsData?.map(a => a.id) ?? [], [assignmentsData]);
 
   const submissionsQuery = useMemoFirebase(() => {
-      if (!user?.id || !assignmentIds || assignmentIds.length === 0 || !firestore) return null;
+      if (!firestore || !user?.id) return null;
       const submissionsRef = collectionGroup(firestore, 'submissions');
-      return user.role === 'Siswa'
-          ? query(submissionsRef, where('studentId', '==', user.id))
-          : query(submissionsRef, where('assignmentId', 'in', assignmentIds));
-  }, [user, assignmentIds, firestore]);
+      if (user.role === 'Siswa') {
+        return query(submissionsRef, where('studentId', '==', user.id));
+      }
+      if (user.role === 'Guru' && assignmentIds.length > 0) {
+        return query(submissionsRef, where('assignmentId', 'in', assignmentIds));
+      }
+      return null;
+  }, [user?.id, user?.role, assignmentIds, firestore]);
   const { data: submissionsData } = useCollection<Submission>(submissionsQuery);
   
   const submissionIds = useMemo(() => submissionsData?.map(s => s.id) ?? [], [submissionsData]);
 
   const appealsQuery = useMemoFirebase(() => {
-      if (!submissionIds || submissionIds.length === 0 || !firestore) return null;
+      if (!firestore || submissionIds.length === 0) return null;
       return query(collectionGroup(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
   }, [submissionIds, firestore]);
   const { data: appealsData } = useCollection<Appeal>(appealsQuery);
