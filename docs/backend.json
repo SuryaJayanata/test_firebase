@@ -1,0 +1,402 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the application, regardless of their role.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "email": {
+          "type": "string",
+          "description": "Email address of the user.",
+          "format": "email"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the user."
+        },
+        "role": {
+          "type": "string",
+          "description": "Role of the user (Admin, Guru, Siswa)."
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "fullName",
+        "role"
+      ]
+    },
+    "Class": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Class",
+      "type": "object",
+      "description": "Represents a class managed within the application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Class entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the class."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description of the class."
+        },
+        "guruId": {
+          "type": "string",
+          "description": "Reference to the Guru (User) who created the class. (Relationship: User 1:N Class)"
+        },
+        "classCode": {
+          "type": "string",
+          "description": "Unique code for students to join the class."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "guruId",
+        "classCode"
+      ]
+    },
+    "Material": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Material",
+      "type": "object",
+      "description": "Represents a learning material uploaded for a class.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Material entity."
+        },
+        "classId": {
+          "type": "string",
+          "description": "Reference to the Class the material belongs to. (Relationship: Class 1:N Material)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the material."
+        },
+        "fileUrl": {
+          "type": "string",
+          "description": "URL of the uploaded PDF material.",
+          "format": "uri"
+        },
+        "summary": {
+          "type": "string",
+          "description": "AI-generated summary of the material."
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "title",
+        "fileUrl",
+        "summary"
+      ]
+    },
+    "Assignment": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Assignment",
+      "type": "object",
+      "description": "Represents an assignment given to students in a class.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Assignment entity."
+        },
+        "classId": {
+          "type": "string",
+          "description": "Reference to the Class the assignment belongs to. (Relationship: Class 1:N Assignment)"
+        },
+        "title": {
+          "type": "string",
+          "description": "Title of the assignment."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description of the assignment."
+        },
+        "keywords": {
+          "type": "array",
+          "description": "Keywords for grading the assignment.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "title",
+        "description",
+        "keywords"
+      ]
+    },
+    "Submission": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Submission",
+      "type": "object",
+      "description": "Represents a student's submission for an assignment.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Submission entity."
+        },
+        "assignmentId": {
+          "type": "string",
+          "description": "Reference to the Assignment the submission belongs to. (Relationship: Assignment 1:N Submission)"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to the Student (User) who submitted the assignment. (Relationship: User 1:N Submission)"
+        },
+        "fileUrl": {
+          "type": "string",
+          "description": "URL of the submitted PDF file.",
+          "format": "uri"
+        },
+        "grade": {
+          "type": "number",
+          "description": "Grade received for the submission."
+        },
+        "reasoning": {
+          "type": "string",
+          "description": "AI-generated reasoning for the grade."
+        },
+        "appealId": {
+          "type": "string",
+          "description": "Reference to the Appeal associated with this submission. (Relationship: Appeal 1:1 Submission)"
+        }
+      },
+      "required": [
+        "id",
+        "assignmentId",
+        "studentId",
+        "fileUrl"
+      ]
+    },
+    "Appeal": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Appeal",
+      "type": "object",
+      "description": "Represents a student's appeal for a grade on a submission.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Appeal entity."
+        },
+        "submissionId": {
+          "type": "string",
+          "description": "Reference to the Submission the appeal is for. (Relationship: Submission 1:1 Appeal)"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to the Student (User) who submitted the appeal. (Relationship: User 1:N Appeal)"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Student's reason for the appeal."
+        },
+        "revisedGrade": {
+          "type": "number",
+          "description": "Revised grade after reviewing the appeal."
+        },
+        "status": {
+          "type": "string",
+          "description": "Status of the appeal (e.g., pending, accepted, rejected)."
+        }
+      },
+      "required": [
+        "id",
+        "submissionId",
+        "studentId",
+        "reason",
+        "status"
+      ]
+    },
+    "ClassStudent": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ClassStudent",
+      "type": "object",
+      "description": "Represents the many-to-many relationship between Class and User (student).",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the ClassStudent entity."
+        },
+        "classId": {
+          "type": "string",
+          "description": "Reference to the Class. (Relationship: Class N:N User)"
+        },
+        "studentId": {
+          "type": "string",
+          "description": "Reference to the Student (User). (Relationship: User N:N Class)"
+        }
+      },
+      "required": [
+        "id",
+        "classId",
+        "studentId"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile information. Uses path-based ownership for user data security.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{guruId}/classes/{classId}",
+        "definition": {
+          "entityName": "Class",
+          "schema": {
+            "$ref": "#/backend/entities/Class"
+          },
+          "description": "Stores class information. Uses path-based ownership, associating classes with the Guru who created them.",
+          "params": [
+            {
+              "name": "guruId",
+              "description": "The unique identifier of the Guru (User) who created the class."
+            },
+            {
+              "name": "classId",
+              "description": "The unique identifier for the Class."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{guruId}/classes/{classId}/materials/{materialId}",
+        "definition": {
+          "entityName": "Material",
+          "schema": {
+            "$ref": "#/backend/entities/Material"
+          },
+          "description": "Stores learning materials for a specific class. Includes denormalized 'classId' and 'guruId' for authorization independence.",
+          "params": [
+            {
+              "name": "guruId",
+              "description": "The unique identifier of the Guru (User) who created the class."
+            },
+            {
+              "name": "classId",
+              "description": "The unique identifier for the Class."
+            },
+            {
+              "name": "materialId",
+              "description": "The unique identifier for the Material."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{guruId}/classes/{classId}/assignments/{assignmentId}",
+        "definition": {
+          "entityName": "Assignment",
+          "schema": {
+            "$ref": "#/backend/entities/Assignment"
+          },
+          "description": "Stores assignments for a specific class. Includes denormalized 'classId' and 'guruId' for authorization independence.",
+          "params": [
+            {
+              "name": "guruId",
+              "description": "The unique identifier of the Guru (User) who created the class."
+            },
+            {
+              "name": "classId",
+              "description": "The unique identifier for the Class."
+            },
+            {
+              "name": "assignmentId",
+              "description": "The unique identifier for the Assignment."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/assignments/{assignmentId}/submissions/{submissionId}",
+        "definition": {
+          "entityName": "Submission",
+          "schema": {
+            "$ref": "#/backend/entities/Submission"
+          },
+          "description": "Stores student submissions for an assignment.",
+          "params": [
+            {
+              "name": "assignmentId",
+              "description": "The unique identifier for the Assignment."
+            },
+            {
+              "name": "submissionId",
+              "description": "The unique identifier for the Submission."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/submissions/{submissionId}/appeals/{appealId}",
+        "definition": {
+          "entityName": "Appeal",
+          "schema": {
+            "$ref": "#/backend/entities/Appeal"
+          },
+          "description": "Stores appeals for a submission.",
+          "params": [
+            {
+              "name": "submissionId",
+              "description": "The unique identifier for the Submission."
+            },
+            {
+              "name": "appealId",
+              "description": "The unique identifier for the Appeal."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/classStudents/{classStudentId}",
+        "definition": {
+          "entityName": "ClassStudent",
+          "schema": {
+            "$ref": "#/backend/entities/ClassStudent"
+          },
+          "description": "Stores the relationship between classes and students (many-to-many relationship).",
+          "params": [
+            {
+              "name": "classStudentId",
+              "description": "The unique identifier for the ClassStudent entry."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to ensure security, scalability, and debuggability, adhering to the principles of Authorization Independence, Clarity of Intent, DBAC, and QAPs. \n\n**Authorization Independence:**  Authorization data is denormalized into child collections to avoid using `get()` calls in security rules. This is particularly evident in the relationships between Classes, Materials, Assignments, and Submissions.  For example, to control access to materials, the necessary authorization information is copied into the material document.\n\n**Structural Segregation:**  Each collection is designed to contain documents with similar access control needs. For instance, user-related data is stored under the `/users/{userId}` path, providing clear ownership.\n\n**Access Modeling:**\n*   **Private User Data:** User profiles are stored under `/users/{userId}`, enforcing path-based ownership.\n*   **User-Owned Data (Classes):** Classes are stored under `/users/{guruId}/classes/{classId}`, clearly associating classes with their creator (Guru).\n*   **Nested Data (Materials, Assignments, Submissions, Appeals):**  Nested relationships (Class 1:N Material, etc.) are reflected in the path structure (e.g., `/users/{guruId}/classes/{classId}/materials/{materialId}`).\n*   **Membership Map:**  While not explicitly used in this model, the structure could be extended to include membership maps for collaborative entities if needed in the future. If classes were collaborative, `members: {uid1: 'role', uid2: 'role'}` would be added to the Class document and denormalized down to child collections.\n\n**QAPs (Rules are not Filters):**  The structure supports secure `list` operations by leveraging path-based ownership and denormalization.  Listing materials for a class can be secured by checking the user's role and the `classId`.\n\n**Invariants:**  The structure facilitates the enforcement of invariants such as ownership (via path-based ownership) and data consistency through atomic operations (transactions/batches), as authorization checks do not require external `get()` calls.\n\n**Denormalization Strategy:**  The `guruId` field in the `Class` entity and the `classId` in `Material` and `Assignment` entities serve as denormalized authorization data. This design ensures that access to materials and assignments can be controlled based on the class and its owner, without needing to fetch the parent class document during authorization.\n\n**Example Scenario: Securing Material Access**\nTo ensure only the Guru who created the class and students enrolled in the class can access material documents, the `classId` and `guruId` are included in the Material document. The security rules will check if `request.auth.uid` matches the guruId or if the user is a student in the class (verified via `classStudents` collection).\n\nThis structure promotes clear, maintainable, and secure Firestore rules, minimizing complexity and maximizing the efficiency of database operations."
+  }
+}

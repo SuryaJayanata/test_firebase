@@ -1,0 +1,190 @@
+/**
+ * Core Philosophy: This ruleset implements a security model based on user roles (Guru/teacher, Siswa/student) and strict data ownership.
+ * All core academic content (classes, materials, assignments) is owned and managed exclusively by the 'Guru' who creates it. Students ('Siswa')
+ * who are members of a class have read-only access to its content and can submit their own assignments. All user-specific data is protected,
+ * ensuring users can only access and manage their own information.
+ *
+ * Data Structure: The data is organized hierarchically. Core educational content is nested under the creating Guru's user document,
+ * such as `/users/{guruId}/classes/{classId}`. This path-based ownership provides a clear and secure way to manage permissions. Other
+ * collections like submissions and appeals are at the top level and rely on denormalized owner IDs within the documents themselves for security checks.
+ *
+ * Key Security Decisions:
+ * - User Isolation: Users can only read and write their own user profile document at `/users/{userId}`. Listing users is disabled.
+ * - Guru Ownership: A 'Guru' has complete control (create, read, update, delete) over the classes they create and all nested content like materials and assignments.
+ * - Student Access (CRITICAL LIMITATION): The current data structure for tracking student enrollment (`/classStudents` collection) makes it impossible
+ *   for security rules to efficiently verify if a student is a member of a class. Therefore, student access to read class materials and assignments
+ *   is currently DISABLED (`if false;`). This is the most secure default. To enable this, the data model must be changed.
+ * - Submission & Appeal Ownership: Students can create submissions and appeals, and they retain full ownership and control over them. A 'Guru' cannot
+ *   currently access these documents because the necessary `guruId` field is missing from the Submission and Appeal data models. This must be fixed in the application.
+ *
+ * Denormalization for Authorization:
+ * This ruleset relies on denormalization. The `guruId` is stored on `Class` documents, and the `classId` is stored on `Material` and `Assignment`
+ * documents. This allows for fast, path-based authorization for Gurus without extra database reads. HOWEVER, critical denormalization is missing for
+ * Submissions, Appeals, and Class-Student memberships, preventing certain rules from being implemented securely. These limitations are noted in the specific rules.
+ *
+ * Structural Segregation:
+ * User data (`/users`) is segregated from academic content. Submissions and appeals are in their own top-level collections to simplify access patterns,
+ * though they lack the necessary IDs for teacher access. This structure is a good starting point but requires the denormalization mentioned above to be fully effective.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions for reusable logic
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Checks if the requesting user's ID matches the provided userId.
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // For update/delete, ensures the document exists before checking ownership.
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    // On create, validates that a specific field in the new document
+    // matches the creator's user ID.
+    function isCorrectUserOnCreate(key) {
+      return request.resource.data[key] == request.auth.uid;
+    }
+
+    // On update, validates that a specific field is not being changed.
+    function isImmutable(key) {
+      return request.resource.data[key] == resource.data[key];
+    }
+
+    /**
+     * @description Manages user profiles. Users can create their own profile and fully manage it afterward.
+     * @path /users/{userId}
+     * @allow (create) An authenticated user creating their own profile document: `users/user_abc` where auth.uid is `user_abc`.
+     * @deny (update) A user trying to update another user's profile: `users/user_xyz` where auth.uid is `user_abc`.
+     * @deny (list) Any user trying to list all user profiles.
+     * @principle Restricts access to a user's own data tree.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isCorrectUserOnCreate('id');
+      allow update: if isExistingOwner(userId) && isImmutable('id');
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Manages classes created by a Guru. Only the creating Guru can manage their classes.
+     * @path /users/{guruId}/classes/{classId}
+     * @allow (create) A Guru creating a new class under their own user path: `users/guru_abc/classes/class_123` where auth.uid is `guru_abc`.
+     * @deny (get) A user trying to read a class created by another Guru.
+     * @deny (create) A user trying to create a class under another Guru's path.
+     * @principle Enforces document ownership for all operations based on the URL path.
+     */
+    match /users/{guruId}/classes/{classId} {
+      // Guru (owner) can read.
+      // TODO: Student access check requires a data model change.
+      allow get: if isOwner(guruId);
+      // Guru (owner) can list their own classes.
+      // TODO: A student cannot list classes they are in without a better query model.
+      allow list: if isOwner(guruId);
+      allow create: if isOwner(guruId) && request.resource.data.guruId == guruId;
+      allow update: if isExistingOwner(guruId) && isImmutable('guruId');
+      allow delete: if isExistingOwner(guruId);
+    }
+
+    /**
+     * @description Manages materials for a class. Only the class owner (Guru) can manage materials.
+     * @path /users/{guruId}/classes/{classId}/materials/{materialId}
+     * @allow (create) A Guru creating material for a class they own: `users/guru_abc/classes/class_123/materials/mat_456` where auth.uid is `guru_abc`.
+     * @deny (get) A student trying to read material from a class. This is blocked due to data model limitations.
+     * @deny (update) Any user other than the owning Guru trying to update a material.
+     * @principle Inherits ownership from the parent document's path.
+     */
+    match /users/{guruId}/classes/{classId}/materials/{materialId} {
+      // Guru (owner) can read.
+      // CRITICAL: Student read access is disabled. The `/classStudents` collection structure prevents
+      // rules from verifying membership. A better model is to add a `studentUids` array to the parent Class document.
+      allow get: if isOwner(guruId);
+      allow list: if isOwner(guruId); // TODO: Student list access is also blocked.
+      allow create: if isOwner(guruId) && request.resource.data.classId == classId;
+      allow update: if isExistingOwner(guruId) && isImmutable('classId');
+      allow delete: if isExistingOwner(guruId);
+    }
+
+    /**
+     * @description Manages assignments for a class. Only the class owner (Guru) can manage assignments.
+     * @path /users/{guruId}/classes/{classId}/assignments/{assignmentId}
+     * @allow (create) A Guru creating an assignment for a class they own.
+     * @deny (get) A student trying to read an assignment. This is blocked due to data model limitations.
+     * @deny (delete) Any user other than the owning Guru trying to delete an assignment.
+     * @principle Inherits ownership from the parent document's path.
+     */
+    match /users/{guruId}/classes/{classId}/assignments/{assignmentId} {
+      // Guru (owner) can read.
+      // CRITICAL: Student read access is disabled. See the note in the 'materials' rule.
+      allow get: if isOwner(guruId);
+      allow list: if isOwner(guruId); // TODO: Student list access is also blocked.
+      allow create: if isOwner(guruId) && request.resource.data.classId == classId;
+      allow update: if isExistingOwner(guruId) && isImmutable('classId');
+      allow delete: if isExistingOwner(guruId);
+    }
+
+    /**
+     * @description Manages student submissions for an assignment. A student owns their submission.
+     * @path /assignments/{assignmentId}/submissions/{submissionId}
+     * @allow (create) A student submitting their own work, where the submission's `studentId` matches their auth UID.
+     * @deny (get) A student trying to read another student's submission.
+     * @deny (update) A Guru trying to grade a submission. This is blocked due to a missing `guruId` on the submission document.
+     * @principle Enforces document ownership via a `studentId` field within the document.
+     */
+    match /assignments/{assignmentId}/submissions/{submissionId} {
+      // Only the student who created the submission can read it.
+      // CRITICAL: Guru read access is disabled. The Submission entity is missing a 'guruId' or 'classId'
+      // field, making it impossible to authorize the teacher. This field must be denormalized onto the document.
+      allow get: if isSignedIn() && resource.data.studentId == request.auth.uid;
+      allow list: if false; // Listing submissions requires a query constraint, which is handled client-side.
+      allow create: if isSignedIn() && isCorrectUserOnCreate('studentId');
+      allow update: if isSignedIn() && resource != null && resource.data.studentId == request.auth.uid; // Student can update
+      allow delete: if isSignedIn() && resource != null && resource.data.studentId == request.auth.uid;
+    }
+
+    /**
+     * @description Manages student appeals for a submission grade. A student owns their appeal.
+     * @path /submissions/{submissionId}/appeals/{appealId}
+     * @allow (create) A student creating an appeal for their own submission.
+     * @deny (get) A user trying to view an appeal that is not their own.
+     * @deny (update) A Guru trying to review an appeal. This is blocked due to a missing `guruId` on the appeal document.
+     * @principle Enforces document ownership via a `studentId` field within the document.
+     */
+    match /submissions/{submissionId}/appeals/{appealId} {
+      // Only the student who created the appeal can read it.
+      // CRITICAL: Guru access is disabled. The Appeal entity is missing a 'guruId' or 'classId' field.
+      allow get: if isSignedIn() && resource.data.studentId == request.auth.uid;
+      allow list: if false;
+      allow create: if isSignedIn() && isCorrectUserOnCreate('studentId');
+      allow update: if isSignedIn() && resource != null && resource.data.studentId == request.auth.uid;
+      allow delete: if isSignedIn() && resource != null && resource.data.studentId == request.auth.uid;
+    }
+
+    /**
+     * @description Manages the many-to-many relationship between students and classes.
+     * @path /classStudents/{classStudentId}
+     * @allow (get) A student reading their own membership record.
+     * @deny (create) All create operations are blocked because the rules cannot verify that the requester is the correct Guru for the class.
+     * @deny (list) Listing all memberships is not allowed.
+     * @principle Defaults to the most secure posture (denial) when authorization cannot be reliably verified.
+     */
+    match /classStudents/{classStudentId} {
+      // A student can read their own membership record, or a Guru of the class can read it.
+      // The Guru check is disabled due to structural limitations.
+      allow get: if isSignedIn() && resource.data.studentId == request.auth.uid;
+      allow list: if false; // Cannot be securely queried with rules.
+      // CRITICAL: These operations are disabled. The rules cannot verify that the requester is the Guru
+      // of the class referenced by `request.resource.data.classId` because looking up the Guru from the
+      // classId is not possible with this data structure.
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
