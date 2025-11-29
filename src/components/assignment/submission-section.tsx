@@ -5,7 +5,7 @@ import type { Assignment, Submission, User } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FileUp, Loader, Wand2, Star, MessageSquareQuote, Download, Check, User as UserIcon } from 'lucide-react';
+import { FileUp, Loader, Wand2, Star, MessageSquareQuote, Download, Check, User as UserIcon, File as FileIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { autoGradeStudentSubmission } from '@/ai/flows/auto-grade-student-submission';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
@@ -22,6 +22,50 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
     const { toast } = useToast();
     const [submissions, setSubmissions] = useState(initialSubmissions);
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+    const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+        if (event.target.files && event.target.files[0]) {
+            setSelectedFile(event.target.files[0]);
+        }
+    };
+
+    const handleFileUpload = async () => {
+        if (!selectedFile || !user) return;
+        
+        setIsLoading(prev => ({ ...prev, upload: true }));
+
+        const reader = new FileReader();
+        reader.readAsDataURL(selectedFile);
+        reader.onload = () => {
+            const newSubmission: Submission = {
+                id: `sub-${Date.now()}`,
+                assignmentId: assignment.id,
+                studentId: user.id,
+                submittedAt: new Date().toISOString(),
+                pdfDataUri: reader.result as string,
+                grade: null,
+            };
+            
+            // In a real app, this would be an API call
+            setSubmissions(prev => [...prev, newSubmission]);
+            setSelectedFile(null);
+            setIsLoading(prev => ({ ...prev, upload: false }));
+            toast({
+                title: 'Submission Successful',
+                description: 'Your assignment has been uploaded.',
+            });
+        };
+        reader.onerror = (error) => {
+            console.error("File reading error:", error);
+            toast({
+                variant: 'destructive',
+                title: 'Upload Failed',
+                description: 'Could not read the selected file.',
+            });
+            setIsLoading(prev => ({ ...prev, upload: false }));
+        }
+    };
 
     const handleGrade = async (submission: Submission) => {
         setIsLoading(prev => ({ ...prev, [submission.id]: true }));
@@ -90,15 +134,24 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                     ) : (
                          <div className="space-y-4 max-w-md mx-auto text-center">
                              <p>You have not submitted your work for this assignment yet.</p>
-                            <Input id="pdf-upload" type="file" accept=".pdf" className="hidden" />
+                            <Input id="pdf-upload" type="file" accept=".pdf" className="hidden" onChange={handleFileChange} />
                             <Label htmlFor="pdf-upload" className="w-full">
-                                <Button variant="default" asChild className="w-full cursor-pointer">
-                                    <div className="w-full">
-                                        <FileUp className="h-4 w-4 mr-2" />
-                                        <span>Upload Submission (PDF)</span>
-                                    </div>
-                                </Button>
+                                <div className="w-full flex items-center justify-center gap-2 border-2 border-dashed rounded-lg p-6 cursor-pointer hover:bg-muted/50">
+                                    <FileUp className="h-6 w-6 text-muted-foreground" />
+                                    <span className="text-muted-foreground">{selectedFile ? selectedFile.name : "Choose a PDF file"}</span>
+                                </div>
                             </Label>
+                             {selectedFile && (
+                                <div className="flex flex-col items-center gap-4">
+                                    <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/50">
+                                        <FileIcon className="h-4 w-4" />
+                                        <p className="text-sm font-mono">{selectedFile.name}</p>
+                                    </div>
+                                    <Button onClick={handleFileUpload} disabled={isLoading['upload']}>
+                                        {isLoading['upload'] ? <Loader className="animate-spin" /> : "Submit Assignment"}
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </CardContent>
