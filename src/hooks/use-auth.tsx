@@ -78,35 +78,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { data: usersData } = useCollection<User>(usersQuery);
 
   const classesQuery = useMemoFirebase(() => {
-    if (!user || !firestore) return null;
+    if (!user?.id || !firestore) return null;
     return user.role === 'Guru'
       ? collection(firestore, `users/${user.id}/classes`)
-      // For students, we cannot directly query based on array-contains on a subcollection path. This is a limitation.
-      // A workaround would involve a top-level `classMembers` collection or denormalizing student data,
-      // but for now, we will fetch all classes and filter client-side. This is NOT scalable.
-      : collectionGroup(firestore, 'classes');
+      : query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
   }, [user, firestore]);
   const { data: classesData } = useCollection<Class>(classesQuery);
   
-  const studentClasses = useMemo(() => {
-    if (user?.role === 'Siswa' && classesData) {
-      return classesData.filter(c => c.studentIds?.includes(user.id))
-    }
-    return classesData;
-  }, [classesData, user]);
-
-
-  const classIds = useMemo(() => studentClasses?.map(c => c.id) ?? [], [studentClasses]);
+  const classIds = useMemo(() => classesData?.map(c => c.id) ?? [], [classesData]);
 
   const materialsQuery = useMemoFirebase(() => {
-    if (classIds.length === 0 || !firestore) return null;
-    // We must query the collection group as materials are nested
+    if (!classIds || classIds.length === 0 || !firestore) return null;
     return query(collectionGroup(firestore, 'materials'), where('classId', 'in', classIds));
   }, [classIds, firestore]);
   const { data: materialsData } = useCollection<Material>(materialsQuery);
   
   const assignmentsQuery = useMemoFirebase(() => {
-     if (classIds.length === 0 || !firestore) return null;
+     if (!classIds || classIds.length === 0 || !firestore) return null;
     return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', classIds));
   }, [classIds, firestore]);
   const { data: assignmentsData } = useCollection<Assignment>(assignmentsQuery);
@@ -114,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const assignmentIds = useMemo(() => assignmentsData?.map(a => a.id) ?? [], [assignmentsData]);
 
   const submissionsQuery = useMemoFirebase(() => {
-      if (!user || assignmentIds.length === 0 || !firestore) return null;
+      if (!user?.id || !assignmentIds || assignmentIds.length === 0 || !firestore) return null;
       const submissionsRef = collectionGroup(firestore, 'submissions');
       return user.role === 'Siswa'
           ? query(submissionsRef, where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id))
@@ -125,7 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const submissionIds = useMemo(() => submissionsData?.map(s => s.id) ?? [], [submissionsData]);
 
   const appealsQuery = useMemoFirebase(() => {
-      if (submissionIds.length === 0 || !firestore) return null;
+      if (!submissionIds || submissionIds.length === 0 || !firestore) return null;
       return query(collectionGroup(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
   }, [submissionIds, firestore]);
   const { data: appealsData } = useCollection<Appeal>(appealsQuery);
@@ -133,12 +121,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Consolidate all data into a single store object
   const dataStore: DataStore = useMemo(() => ({
     users: usersData || [],
-    classes: studentClasses || [],
+    classes: classesData || [],
     materials: materialsData || [],
     assignments: assignmentsData || [],
     submissions: submissionsData || [],
     appeals: appealsData || [],
-  }), [usersData, studentClasses, materialsData, assignmentsData, submissionsData, appealsData]);
+  }), [usersData, classesData, materialsData, assignmentsData, submissionsData, appealsData]);
 
   const login = async (email: string): Promise<boolean> => {
     try {
