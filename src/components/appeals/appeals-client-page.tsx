@@ -1,8 +1,7 @@
 "use client"
 
 import { useAuth } from '@/hooks/use-auth';
-import { useFirebase } from '@/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { appeals as all_appeals } from '@/lib/data';
 import type { Appeal, Submission, User, Assignment, Class } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -12,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 type AppealsClientPageProps = {
     initialAppeals: Appeal[];
@@ -30,72 +29,61 @@ export function AppealsClientPage({
     allClasses,
 }: AppealsClientPageProps) {
     const { user } = useAuth();
-    const { firestore } = useFirebase();
     const { toast } = useToast();
     const [revisedGrades, setRevisedGrades] = useState<Record<string, number>>({});
+    const [pendingAppeals, setPendingAppeals] = useState<Appeal[]>([]);
+    
+    useEffect(() => {
+        if (user && user.role === 'Guru') {
+             // Filter appeals relevant to the Guru
+            const guruClasses = allClasses.filter(c => c.guruId === user.id);
+            const guruClassIds = guruClasses.map(c => c.id);
+            const guruAssignments = allAssignments.filter(a => guruClassIds.includes(a.classId));
+            const guruAssignmentIds = guruAssignments.map(a => a.id);
+            const guruSubmissions = allSubmissions.filter(s => guruAssignmentIds.includes(s.assignmentId));
+            const guruSubmissionIds = guruSubmissions.map(s => s.id);
+
+            const filteredAppeals = initialAppeals.filter(a => a.status === 'Pending' && guruSubmissionIds.includes(a.submissionId));
+            setPendingAppeals(filteredAppeals);
+        }
+    }, [user, initialAppeals, allClasses, allAssignments, allSubmissions]);
+
 
     const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
 
     const handleFinalizeGrade = async (appeal: Appeal, submission: Submission, newGrade: number) => {
-        if (!firestore) return;
-        
-        try {
-            // This is tricky because we don't have the full path to the documents.
-            // This assumes we can find the doc by ID in a collection group, which we can't for updates.
-            // For now, we will assume a simplified path. This will likely need fixing.
-            
-            // This is a placeholder path - in a real app you'd need the full path to the sub-collection.
-            const submissionRef = doc(firestore, `submissions/${submission.id}`);
-            const appealRef = doc(firestore, `appeals/${appeal.id}`);
-
-            await updateDoc(submissionRef, { "grade.score": newGrade });
-            await updateDoc(appealRef, { status: "Reviewed" });
-            
-            toast({
-                title: "Grade Finalized",
-                description: `The new grade has been set to ${newGrade}.`
-            });
-        } catch (e) {
-            console.error(e);
-            toast({
-                variant: 'destructive',
-                title: "Error",
-                description: "Could not finalize grade. Note: Full path to document is needed for updates."
-            });
+        const appealIndex = all_appeals.findIndex(a => a.id === appeal.id);
+        if (appealIndex > -1) {
+            all_appeals[appealIndex].status = "Reviewed";
         }
+        
+        const subIndex = allSubmissions.findIndex(s => s.id === submission.id);
+        if (subIndex > -1 && allSubmissions[subIndex].grade) {
+            (allSubmissions[subIndex].grade as any).score = newGrade;
+        }
+
+        setPendingAppeals(prev => prev.filter(a => a.id !== appeal.id));
+        
+        toast({
+            title: "Grade Finalized",
+            description: `The new grade has been set to ${newGrade}.`
+        });
     };
 
     const handleRejectAppeal = async (appeal: Appeal) => {
-         if (!firestore) return;
-        try {
-            // Placeholder path
-            const appealRef = doc(firestore, `appeals/${appeal.id}`);
-            await updateDoc(appealRef, { status: 'Reviewed' });
-            toast({
-                title: "Appeal Rejected",
-                description: "The appeal has been rejected and closed."
-            });
-        } catch(e) {
-             console.error(e);
-            toast({
-                variant: 'destructive',
-                title: "Error",
-                description: "Could not reject appeal. Note: Full path to document is needed for updates."
-            });
+        const appealIndex = all_appeals.findIndex(a => a.id === appeal.id);
+        if (appealIndex > -1) {
+            all_appeals[appealIndex].status = "Reviewed";
         }
+        setPendingAppeals(prev => prev.filter(a => a.id !== appeal.id));
+        toast({
+            title: "Appeal Rejected",
+            description: "The appeal has been rejected and closed."
+        });
     }
 
     if (!user) return null;
 
-    // Filter appeals relevant to the Guru
-    const guruClasses = allClasses.filter(c => c.guruId === user.id);
-    const guruClassIds = guruClasses.map(c => c.id);
-    const guruAssignments = allAssignments.filter(a => guruClassIds.includes(a.classId));
-    const guruAssignmentIds = guruAssignments.map(a => a.id);
-    const guruSubmissions = allSubmissions.filter(s => guruAssignmentIds.includes(s.assignmentId));
-    const guruSubmissionIds = guruSubmissions.map(s => s.id);
-
-    const pendingAppeals = initialAppeals.filter(a => a.status === 'Pending' && guruSubmissionIds.includes(a.submissionId));
 
     return (
         <Card>

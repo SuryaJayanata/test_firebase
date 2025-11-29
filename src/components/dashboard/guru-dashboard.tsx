@@ -1,9 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
-import { useFirebase, useCollection, useMemoFirebase } from "@/firebase";
-import { collection, query, where, collectionGroup } from "firebase/firestore";
-import type { Class, Appeal, Submission, User } from "@/lib/types";
+import { classes as all_classes, appeals as all_appeals, submissions as all_submissions, users as all_users, assignments as all_assignments } from '@/lib/data';
+import type { Class, Appeal, Submission, User, Assignment } from "@/lib/types";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,53 +10,28 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ArrowRight, BookCopy, MessageSquareWarning } from "lucide-react";
 import Image from "next/image";
 import { Skeleton } from "../ui/skeleton";
+import { useState, useEffect } from "react";
 
 export function GuruDashboard() {
-  const { user, loading: authLoading } = useAuth();
-  const { firestore } = useFirebase();
+  const { user, loading } = useAuth();
+  const [guruClasses, setGuruClasses] = useState<Class[]>([]);
+  const [pendingAppeals, setPendingAppeals] = useState<Appeal[]>([]);
 
-  const guruClassesQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.id) return null;
-    return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
-  }, [firestore, user?.id]);
-
-  const { data: guruClasses, isLoading: loadingClasses } = useCollection<Class>(guruClassesQuery);
+  useEffect(() => {
+    if (user) {
+      const classes = all_classes.filter(c => c.guruId === user.id);
+      setGuruClasses(classes);
+      
+      const classIds = classes.map(c => c.id);
+      const assignmentIds = all_assignments.filter(a => classIds.includes(a.classId)).map(a => a.id);
+      const submissionIds = all_submissions.filter(s => assignmentIds.includes(s.assignmentId)).map(s => s.id);
+      const appeals = all_appeals.filter(a => submissionIds.includes(a.submissionId) && a.status === 'Pending');
+      setPendingAppeals(appeals);
+    }
+  }, [user]);
   
-  const guruClassIds = useMemoFirebase(() => guruClasses?.map(c => c.id) ?? [], [guruClasses]);
 
-  const guruAssignmentsQuery = useMemoFirebase(() => {
-    if (!firestore || guruClassIds.length === 0) return null;
-    return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', guruClassIds));
-  }, [firestore, guruClassIds]);
-
-  const { data: guruAssignments, isLoading: loadingAssignments } = useCollection(guruAssignmentsQuery);
-  const guruAssignmentIds = useMemoFirebase(() => guruAssignments?.map(a => a.id) ?? [], [guruAssignments]);
-
-  const guruSubmissionsQuery = useMemoFirebase(() => {
-    if (!firestore || guruAssignmentIds.length === 0) return null;
-    return query(collectionGroup(firestore, 'submissions'), where('assignmentId', 'in', guruAssignmentIds));
-  }, [firestore, guruAssignmentIds]);
-
-  const { data: submissions, isLoading: loadingSubmissions } = useCollection<Submission>(guruSubmissionsQuery);
-  const guruSubmissionIds = useMemoFirebase(() => submissions?.map(s => s.id) ?? [], [submissions]);
-
-  const appealsQuery = useMemoFirebase(() => {
-    if (!firestore || guruSubmissionIds.length === 0) return null;
-    return query(collectionGroup(firestore, 'appeals'), where('submissionId', 'in', guruSubmissionIds));
-  }, [firestore, guruSubmissionIds]);
-
-  const { data: appeals, isLoading: loadingAppeals } = useCollection<Appeal>(appealsQuery);
-  
-  const usersQuery = useMemoFirebase(() => {
-    if(!firestore) return null;
-    return collection(firestore, 'users');
-  }, [firestore]);
-
-  const { data: users, isLoading: loadingUsers } = useCollection<User>(usersQuery);
-
-  const isLoading = authLoading || loadingClasses || loadingAppeals || loadingSubmissions || loadingUsers || loadingAssignments;
-
-  if (isLoading) {
+  if (loading) {
     return (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             <div className="lg:col-span-2 space-y-6">
@@ -71,8 +45,6 @@ export function GuruDashboard() {
   }
   
   if (!user) return null;
-  
-  const pendingAppeals = appeals?.filter(a => a.status === 'Pending') ?? [];
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -131,9 +103,9 @@ export function GuruDashboard() {
                     </TableHeader>
                     <TableBody>
                         {pendingAppeals.map(appeal => {
-                            const submission = submissions?.find(s => s.id === appeal.submissionId);
-                            const student = users?.find(u => u.id === appeal.studentId);
-                            const assignment = guruAssignments?.find(a => a.id === submission?.assignmentId);
+                            const submission = all_submissions?.find(s => s.id === appeal.submissionId);
+                            const student = all_users?.find(u => u.id === appeal.studentId);
+                            const assignment = all_assignments?.find(a => a.id === submission?.assignmentId);
                             const studentClass = guruClasses?.find(c => c.id === assignment?.classId);
 
                             return (

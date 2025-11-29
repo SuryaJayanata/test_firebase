@@ -1,6 +1,6 @@
 "use client";
-import { useFirebase, useCollection, useMemoFirebase } from "@/firebase";
-import { collection } from "firebase/firestore";
+import { useAuth } from "@/hooks/use-auth";
+import { users as allUsers } from "@/lib/data";
 import type { User } from "@/lib/types";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -10,19 +10,14 @@ import { Badge } from "../ui/badge";
 import { Skeleton } from "../ui/skeleton";
 
 export function AdminDashboard() {
-  const { firestore } = useFirebase();
-  const usersQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collection(firestore, 'users');
-  }, [firestore]);
-
-  const { data: users, isLoading } = useCollection<User>(usersQuery);
+  const { loading } = useAuth();
+  const users = allUsers;
   
   const getInitials = (name: string = "") => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
   }
 
-  if (isLoading) {
+  if (loading) {
     return (
         <Card>
             <CardHeader>

@@ -1,8 +1,8 @@
-
 "use client"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import type { Appeal, Submission } from "@/lib/types"
+import { appeals } from "@/lib/data";
 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
@@ -40,8 +40,7 @@ export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeM
       createdAt: new Date().toISOString(),
     }
     
-    // This should write to firestore
-    console.log("Submitting appeal (needs firestore integration):", newAppeal);
+    appeals.push(newAppeal);
 
     toast({
         title: "Banding Terkirim",

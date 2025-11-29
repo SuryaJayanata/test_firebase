@@ -9,12 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/icons";
 import { useToast } from "@/hooks/use-toast";
+import { Loader } from "lucide-react";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, loading } = useAuth();
   const { toast } = useToast();
   const [email, setEmail] = useState('guru@example.com');
-  const [password, setPassword] = useState('password123'); // Added for potential future use, but logic uses fixed password.
+  const [password, setPassword] = useState('password123');
 
   const handleLogin = async () => {
     const success = await login(email);
@@ -22,9 +23,10 @@ export default function LoginPage() {
       toast({
         variant: "destructive",
         title: "Login Failed",
-        description: "Please check your email and password.",
+        description: "User not found. Please check your email.",
       });
     }
+    // On success, the AuthProvider will handle the redirect
   };
 
   return (
@@ -59,14 +61,15 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                readOnly
               />
                <p className="text-xs text-muted-foreground">Default password is "password123"</p>
             </div>
           </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
-          <Button className="w-full" onClick={handleLogin} disabled={!email}>
-            Login
+          <Button className="w-full" onClick={handleLogin} disabled={loading || !email}>
+            {loading ? <Loader className="animate-spin" /> : "Login"}
           </Button>
           <p className="text-sm text-muted-foreground">
             Don't have an account? <Link href="/register" className="text-primary hover:underline">Register</Link>

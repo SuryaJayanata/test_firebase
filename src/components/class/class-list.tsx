@@ -1,42 +1,32 @@
 "use client";
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
 import type { Class, User } from '@/lib/types';
+import { users as allUsers, classes as allClasses } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, User as UserIcon } from 'lucide-react';
 import { CreateClassModal } from './create-class-modal';
 import { Badge } from '../ui/badge';
 import { Skeleton } from '../ui/skeleton';
-import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, collectionGroup } from 'firebase/firestore';
-
 
 export function ClassList() {
-  const { user, loading: authLoading } = useAuth();
-  const { firestore } = useFirebase();
+  const { user, loading } = useAuth();
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+  const [classesData, setClassesData] = useState<Class[]>([]);
+  const [usersData, setUsersData] = useState<User[]>(allUsers);
 
-  const classesQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.id) return null; // Wait for user
-    if (user.role === 'Guru') {
-      return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
+  useEffect(() => {
+    if (user) {
+      if (user.role === 'Guru') {
+        setClassesData(allClasses.filter(c => c.guruId === user.id));
+      } else if (user.role === 'Siswa') {
+        setClassesData(allClasses.filter(c => c.studentIds.includes(user.id)));
+      }
     }
-    if (user.role === 'Siswa') {
-        return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
-    }
-    return null;
-  }, [user?.id, user?.role, firestore]);
-
-  // This query is fine, it reads from the top-level users collection.
-  const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
-
-  const { data: classesData, isLoading: classesLoading } = useCollection<Class>(classesQuery);
-  const { data: usersData, isLoading: usersLoading } = useCollection<User>(usersQuery);
-
-  const loading = authLoading || classesLoading || usersLoading;
+  }, [user]);
 
   if (loading) {
     return (
@@ -63,10 +53,15 @@ export function ClassList() {
     );
   }
 
-  if (!user) return null; // Should not happen due to AppLayout protection
+  if (!user) return null;
 
   const getGuruName = (guruId: string) => {
     return usersData?.find(u => u.id === guruId)?.name || 'Unknown';
+  }
+
+  const handleClassCreated = (newClass: Class) => {
+    allClasses.push(newClass);
+    setClassesData(prev => [...prev, newClass]);
   }
 
   return (
@@ -128,6 +123,7 @@ export function ClassList() {
         <CreateClassModal
           isOpen={isCreateModalOpen}
           setIsOpen={setCreateModalOpen}
+          onClassCreated={handleClassCreated}
         />
       )}
     </>

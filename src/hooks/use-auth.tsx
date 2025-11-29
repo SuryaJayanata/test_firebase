@@ -1,15 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc, onSnapshot } from 'firebase/firestore';
 import type { User, Role } from '@/lib/types';
-import { useFirebase } from '@/firebase';
+import { users as initialUsers } from '@/lib/data';
 
 interface AuthContextType {
   user: User | null;
-  firebaseUser: FirebaseUser | null;
   login: (email: string) => Promise<boolean>;
   logout: () => void;
   register: (name: string, email: string, role: Role) => Promise<boolean>;
@@ -18,43 +15,28 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// In-memory user store for demo purposes
+let usersDB = [...initialUsers];
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { auth, firestore, isUserLoading, user: firebaseUser } = useFirebase();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Auth user profile listener
-  useEffect(() => {
-    if (isUserLoading) {
-      setLoading(true);
-      return;
-    }
-    if (firebaseUser) {
-      const userDocRef = doc(firestore, "users", firebaseUser.uid);
-      const unsubscribe = onSnapshot(userDocRef, (docSnap) => {
-        if (docSnap.exists()) {
-          setUser({ ...docSnap.data() as User, id: docSnap.id });
-        } else {
-          // This can happen if user exists in Auth but not in Firestore.
-          // For this app, we'll treat it as logged out.
-          setUser(null);
-        }
-        setLoading(false);
-      });
-      return () => unsubscribe();
-    } else {
-      // No Firebase user
-      setUser(null);
-      setLoading(false);
-    }
-  }, [firebaseUser, isUserLoading, firestore]);
-
   const router = useRouter();
   const pathname = usePathname();
+  
+  // Simulate checking auth status on mount
+  useEffect(() => {
+    const loggedInUserEmail = localStorage.getItem('loggedInUser');
+    if (loggedInUserEmail) {
+      const foundUser = usersDB.find(u => u.email === loggedInUserEmail);
+      setUser(foundUser || null);
+    }
+    setLoading(false);
+  }, []);
 
   // Redirect logic
   useEffect(() => {
-    // Don't redirect until loading is false
     if (loading) return;
 
     const isAuthPage = ['/login', '/register', '/'].includes(pathname);
@@ -68,43 +50,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user, loading, router, pathname]);
 
   const login = async (email: string): Promise<boolean> => {
-    try {
-      await signInWithEmailAndPassword(auth, email, 'password123');
-      // onAuthStateChanged and the profile listener will handle the rest
+    setLoading(true);
+    const foundUser = usersDB.find(u => u.email === email);
+    if (foundUser) {
+      setUser(foundUser);
+      localStorage.setItem('loggedInUser', email);
+      setLoading(false);
       return true;
-    } catch (error) {
-      console.error("Firebase login failed:", error);
-      return false;
     }
+    setLoading(false);
+    return false;
   };
 
   const logout = async () => {
-    await signOut(auth);
-    setUser(null); // Clear user immediately
+    setUser(null);
+    localStorage.removeItem('loggedInUser');
     router.push('/');
   };
 
   const register = async (name: string, email: string, role: Role): Promise<boolean> => {
-    try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, 'password123');
-      const newUser: User = {
-        id: userCredential.user.uid,
-        name,
-        email,
-        role,
-        avatarUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/100/100`
-      };
-      // Create user profile in Firestore
-      await setDoc(doc(firestore, "users", userCredential.user.uid), newUser);
-      // onAuthStateChanged and the profile listener will handle the rest
-      return true;
-    } catch (error) {
-      console.error("Firebase registration failed:", error);
-      return false;
+    if (usersDB.some(u => u.email === email)) {
+      return false; // User already exists
     }
+    const newUser: User = {
+      id: `user-${Date.now()}`,
+      name,
+      email,
+      role,
+      avatarUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/100/100`
+    };
+    usersDB.push(newUser);
+    
+    // Automatically log in the new user
+    setUser(newUser);
+    localStorage.setItem('loggedInUser', email);
+    
+    return true;
   };
 
-  const contextValue = { user, firebaseUser, login, logout, register, loading };
+  const contextValue = { user, login, logout, register, loading };
 
   return (
     <AuthContext.Provider value={contextValue}>

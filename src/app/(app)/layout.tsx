@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { Header } from '@/components/layout/header';
 import { Sidebar } from '@/components/layout/sidebar';
@@ -40,9 +40,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       setTitle(getTitleFromPathname(pathname));
   }, [pathname]);
 
-  // The redirect logic is now handled inside the AuthProvider.
-  // This layout will only render when the user is authenticated.
-  // We show a loading skeleton until the auth status is confirmed.
   if (loading || !user) {
     return (
       <div className="flex min-h-screen w-full">

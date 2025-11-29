@@ -2,47 +2,43 @@
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
-import { useFirebase, useCollection, useMemoFirebase } from "@/firebase";
-import { collectionGroup, query, where } from "firebase/firestore";
-import type { Assignment, Submission, Class } from "@/lib/types";
+import { assignments as allAssignments, submissions as allSubmissions } from "@/lib/data";
+import type { Assignment, Submission } from "@/lib/types";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { GradesChart } from "./grades-chart";
 import { ArrowRight, FileText } from "lucide-react";
 import { Skeleton } from "../ui/skeleton";
-import { useMemo } from "react";
+import { useState, useEffect } from "react";
 
 export function SiswaDashboard() {
-  const { user, loading: authLoading } = useAuth();
-  const { firestore } = useFirebase();
-  
-  const submissionsQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.id) return null;
-    return query(collectionGroup(firestore, 'submissions'), where('studentId', '==', user.id));
-  }, [firestore, user?.id]);
+  const { user, loading } = useAuth();
+  const [studentSubmissions, setStudentSubmissions] = useState<Submission[]>([]);
+  const [pendingAssignments, setPendingAssignments] = useState<Assignment[]>([]);
+  const [averageGrade, setAverageGrade] = useState<number>(0);
 
-  const { data: studentSubmissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
+  useEffect(() => {
+    if (user) {
+      const submissions = allSubmissions.filter(s => s.studentId === user.id);
+      setStudentSubmissions(submissions);
 
-  const classesQuery = useMemoFirebase(() => {
-    if(!firestore || !user?.id) return null;
-    return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
-  }, [firestore, user?.id]);
-  
-  const { data: studentClasses, isLoading: loadingClasses } = useCollection<Class>(classesQuery);
+      const submittedAssignmentIds = submissions.map(s => s.assignmentId);
+      const pending = allAssignments.filter(a => 
+        !submittedAssignmentIds.includes(a.id) && 
+        new Date(a.dueDate) > new Date()
+      );
+      setPendingAssignments(pending);
 
-  const studentClassIds = useMemo(() => studentClasses?.map(c => c.id) ?? [], [studentClasses]);
+      const gradedSubmissions = submissions.filter(s => s.grade);
+      const avg = gradedSubmissions.length > 0 
+        ? gradedSubmissions.reduce((acc, s) => acc + (s.grade?.score || 0), 0) / gradedSubmissions.length
+        : 0;
+      setAverageGrade(avg);
+    }
+  }, [user]);
 
-  const assignmentsQuery = useMemoFirebase(() => {
-    if(!firestore || studentClassIds.length === 0) return null;
-    return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', studentClassIds));
-  }, [firestore, studentClassIds]);
-
-  const { data: assignments, isLoading: loadingAssignments } = useCollection<Assignment>(assignmentsQuery);
-
-  const isLoading = authLoading || loadingSubmissions || loadingClasses || loadingAssignments;
-
-  if (isLoading) {
+  if (loading) {
     return (
        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           <div className="lg:col-span-2">
@@ -56,19 +52,7 @@ export function SiswaDashboard() {
     )
   }
   
-  if (!user || !studentSubmissions || !studentClasses || !assignments) return null;
-  
-  const submittedAssignmentIds = studentSubmissions.map(s => s.assignmentId);
-
-  const pendingAssignments = assignments.filter(a => 
-    !submittedAssignmentIds.includes(a.id) && 
-    new Date(a.dueDate) > new Date()
-  );
-
-  const gradedSubmissions = studentSubmissions.filter(s => s.grade);
-  const averageGrade = gradedSubmissions.length > 0 
-    ? gradedSubmissions.reduce((acc, s) => acc + (s.grade?.score || 0), 0) / gradedSubmissions.length
-    : 0;
+  if (!user) return null;
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -80,10 +64,10 @@ export function SiswaDashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="font-headline">Overall Grade</CardTitle>
+             <CardDescription>Average score of all assignments</CardDescription>
           </CardHeader>
           <CardContent className="flex items-center justify-center flex-col">
             <div className="text-6xl font-bold text-primary">{averageGrade > 0 ? averageGrade.toFixed(1) : 'N/A'}</div>
-            <p className="text-sm text-muted-foreground mt-2">Average score of all assignments</p>
           </CardContent>
         </Card>
         <Card>

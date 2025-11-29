@@ -1,61 +1,50 @@
 "use client";
 
 import { useAuth } from '@/hooks/use-auth';
-import { useFirebase, useDoc, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { assignments as allAssignments, submissions as allSubmissions, users as allUsers, classes as allClasses } from '@/lib/data';
 import type { Assignment, Submission, Class, User } from '@/lib/types';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SubmissionSection } from '@/components/assignment/submission-section';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useState, useEffect } from 'react';
 
 type AssignmentPageProps = {
     params: { classId: string; assignmentId: string; };
 };
 
 export default function AssignmentPage({ params }: AssignmentPageProps) {
-    const { user, loading: authLoading } = useAuth();
-    const { firestore } = useFirebase();
+    const { loading: authLoading } = useAuth();
 
-    // Find the correct path for the assignment
-    // This assumes we know the guruId, which we don't have here. This is a problem.
-    // For now, we will assume we can get it from the class.
+    const [assignment, setAssignment] = useState<Assignment | undefined>(undefined);
+    const [classData, setClassData] = useState<Class | undefined>(undefined);
+    const [assignmentSubmissions, setAssignmentSubmissions] = useState<Submission[]>([]);
+    const [studentUsers, setStudentUsers] = useState<User[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     
-    const classRef = useMemoFirebase(() => {
-        if (!firestore) return null;
-        // This path is also problematic without guruId.
-        // We'll rely on collectionGroup query for now.
-        return null;
-    }, [firestore, params.classId]);
+    useEffect(() => {
+        setIsLoading(true);
+        const foundAssignment = allAssignments.find(a => a.id === params.assignmentId);
+        setAssignment(foundAssignment);
 
-    const { data: classData, isLoading: classLoading } = useDoc<Class>(classRef);
-    
-    // We can't know the full path to the assignment without the guruId.
-    // So we must fetch all assignments and filter. This is inefficient.
-    const assignmentsQuery = useMemoFirebase(() => collection(firestore, 'assignments'), [firestore]);
-    const { data: allAssignments, isLoading: assignmentsLoading } = useCollection<Assignment>(assignmentsQuery);
-    
-    const assignment = allAssignments?.find(a => a.id === params.assignmentId);
-    
-    const submissionsQuery = useMemoFirebase(() => {
-        if (!firestore || !assignment) return null;
-        return query(collectionGroup(firestore, 'submissions'), where('assignmentId', '==', assignment.id));
-    }, [firestore, assignment]);
+        if (foundAssignment) {
+            const foundClass = allClasses.find(c => c.id === foundAssignment.classId);
+            setClassData(foundClass);
 
-    const {data: assignmentSubmissions, isLoading: submissionsLoading } = useCollection<Submission>(submissionsQuery);
+            const submissions = allSubmissions.filter(s => s.assignmentId === foundAssignment.id);
+            setAssignmentSubmissions(submissions);
 
-    const studentUsersQuery = useMemoFirebase(() => {
-        if (!firestore || !classData) return null;
-        return query(collection(firestore, 'users'), where('id', 'in', classData.studentIds));
-    }, [firestore, classData]);
-    
-    const { data: studentUsers, isLoading: usersLoading } = useCollection<User>(studentUsersQuery);
-    
+            if (foundClass) {
+                const students = allUsers.filter(u => foundClass.studentIds.includes(u.id));
+                setStudentUsers(students);
+            }
+        }
+        setIsLoading(false);
+    }, [params.assignmentId, params.classId]);
 
-    const isLoading = authLoading || assignmentsLoading || submissionsLoading || usersLoading || classLoading;
-    
-    if (isLoading) {
+
+    if (authLoading || isLoading) {
         return (
              <div className="space-y-6">
                 <Card>
@@ -71,8 +60,6 @@ export default function AssignmentPage({ params }: AssignmentPageProps) {
     }
     
     if (!assignment) {
-        // Since we can't find the assignment without guruId, we have to assume not found for now.
-        // A better structure would be to not nest assignments under users.
         notFound();
     }
 

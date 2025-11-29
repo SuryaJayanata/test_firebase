@@ -1,7 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import type { Assignment, Submission, User, Appeal } from '@/lib/types';
+import { submissions as allSubmissions, appeals as allAppeals } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,8 +12,6 @@ import { autoGradeStudentSubmission } from '@/ai/flows/auto-grade-student-submis
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { format } from 'date-fns';
 import { AppealGradeModal } from './appeal-grade-modal';
-import { useCollection, useFirebase, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
 
 type SubmissionSectionProps = {
     assignment: Assignment;
@@ -22,21 +21,17 @@ type SubmissionSectionProps = {
 
 export function SubmissionSection({ assignment, initialSubmissions, students }: SubmissionSectionProps) {
     const { user } = useAuth();
-    const { firestore } = useFirebase();
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isAppealModalOpen, setAppealModalOpen] = useState(false);
+    const [submissions, setSubmissions] = useState<Submission[]>(initialSubmissions);
+    const [appeals, setAppeals] = useState<Appeal[]>(allAppeals.filter(a => initialSubmissions.map(s => s.id).includes(a.submissionId)));
     
-    // We now fetch appeals directly here
-    const appealsQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        const submissionIds = initialSubmissions.map(s => s.id);
-        if (submissionIds.length === 0) return null;
-        return query(collection(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
-    }, [firestore, initialSubmissions]);
-
-    const { data: appeals } = useCollection<Appeal>(appealsQuery);
+    useEffect(() => {
+        setSubmissions(initialSubmissions);
+        setAppeals(allAppeals.filter(a => initialSubmissions.map(s => s.id).includes(a.submissionId)));
+    }, [initialSubmissions]);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         if (event.target.files && event.target.files[0]) {
@@ -61,16 +56,14 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 grade: null,
             };
             
-            // This should trigger a write to Firestore.
-            // For now, we'll just log it. A proper implementation would call a function
-            // that writes to Firestore.
-            console.log("Uploading submission (needs Firestore integration):", newSubmission);
+            allSubmissions.push(newSubmission);
+            setSubmissions(prev => [...prev, newSubmission]);
             
             setSelectedFile(null);
             setIsLoading(prev => ({ ...prev, upload: false }));
             toast({
                 title: 'Submission Successful',
-                description: 'Your assignment has been uploaded. This is a temporary state until Firestore write is implemented.',
+                description: 'Your assignment has been uploaded.',
             });
         };
         reader.onerror = (error) => {
@@ -92,8 +85,15 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 keywords: assignment.keywords,
             });
             
-            // This needs to update the document in Firestore.
-            console.log("Grading complete (needs Firestore integration):", { submissionId: submission.id, grade: result.grade, reasoning: result.reasoning });
+            const submissionIndex = allSubmissions.findIndex(s => s.id === submission.id);
+            if(submissionIndex > -1) {
+                allSubmissions[submissionIndex].grade = {
+                    score: result.grade,
+                    reasoning: result.reasoning,
+                    gradedAt: new Date().toISOString()
+                };
+                setSubmissions([...allSubmissions].filter(s => s.assignmentId === assignment.id));
+            }
 
             toast({ title: 'Grading Complete', description: `Score: ${result.grade}` });
         } catch (error) {
@@ -107,7 +107,7 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
     if (!user) return null;
 
     if (user.role === 'Siswa') {
-        const mySubmission = initialSubmissions.find(s => s.studentId === user.id);
+        const mySubmission = submissions.find(s => s.studentId === user.id);
         const hasAppealed = mySubmission && appeals?.some(a => a.submissionId === mySubmission.id);
         
         return (
@@ -199,7 +199,7 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
             </CardHeader>
             <CardContent className="space-y-6">
                 {students.map(student => {
-                    const submission = initialSubmissions.find(s => s.studentId === student.id);
+                    const submission = submissions.find(s => s.studentId === student.id);
                     const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
 
                     return (

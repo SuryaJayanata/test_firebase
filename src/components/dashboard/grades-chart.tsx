@@ -15,24 +15,17 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart"
 import type { Submission, Assignment } from "@/lib/types"
-import { useMemo } from "react"
-import { useCollection, useFirebase, useMemoFirebase } from "@/firebase"
-import { collectionGroup } from "firebase/firestore"
+import { assignments as allAssignments } from "@/lib/data"
+import { useMemo, useState, useEffect } from "react"
+
 
 type GradesChartProps = {
     submissions: Submission[];
 }
 
 export function GradesChart({ submissions }: GradesChartProps) {
-  const { firestore } = useFirebase();
-
-  const assignmentsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    return collectionGroup(firestore, 'assignments');
-  }, [firestore]);
-
-  const { data: assignments, isLoading } = useCollection<Assignment>(assignmentsQuery);
-
+  const [assignments, setAssignments] = useState<Assignment[]>(allAssignments);
+  
   const chartData = useMemo(() => {
     if (!assignments) return [];
     return submissions
@@ -46,7 +39,7 @@ export function GradesChart({ submissions }: GradesChartProps) {
     })
   }, [submissions, assignments]);
 
-  if (isLoading || chartData.length === 0) {
+  if (chartData.length === 0) {
     return (
         <Card>
              <CardHeader>
@@ -55,7 +48,7 @@ export function GradesChart({ submissions }: GradesChartProps) {
             </CardHeader>
             <CardContent>
                 <div className="flex flex-col items-center justify-center h-60">
-                    <p className="text-muted-foreground">{isLoading ? 'Loading chart...' : 'No graded assignments yet.'}</p>
+                    <p className="text-muted-foreground">No graded assignments yet.</p>
                 </div>
             </CardContent>
         </Card>

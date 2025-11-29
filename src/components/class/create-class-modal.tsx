@@ -1,6 +1,7 @@
 "use client";
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import type { Class } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -13,29 +14,28 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useFirebase } from '@/firebase';
-import { collection, addDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 type CreateClassModalProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
+  onClassCreated: (newClass: Class) => void;
 };
 
-export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
+export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateClassModalProps) {
   const { user } = useAuth();
-  const { firestore } = useFirebase();
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async () => {
-    if (!name || !description || !user || !firestore) return;
+    if (!name || !description || !user) return;
 
     setIsLoading(true);
 
-    const newClassData = {
+    const newClass: Class = {
+      id: `class-${Date.now()}`,
       name,
       description,
       guruId: user.id,
@@ -44,30 +44,17 @@ export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
       bannerUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/800/200`,
     };
 
-    try {
-      if (user?.role === 'Guru') {
-        // Path: /users/{guruId}/classes/{classId}
-        const userClassesCollection = collection(firestore, "users", user.id, "classes");
-        await addDoc(userClassesCollection, newClassData);
-        
-        toast({
-          title: "Class Created",
-          description: `${name} has been successfully created.`
-        })
-        setIsOpen(false);
-        setName('');
-        setDescription('');
-      }
-    } catch (error) {
-      console.error("Error creating class: ", error);
-       toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Could not create the class. Please try again."
-      })
-    } finally {
-      setIsLoading(false);
-    }
+    onClassCreated(newClass);
+    
+    toast({
+      title: "Class Created",
+      description: `${name} has been successfully created.`
+    })
+    
+    setIsOpen(false);
+    setName('');
+    setDescription('');
+    setIsLoading(false);
   };
 
   return (

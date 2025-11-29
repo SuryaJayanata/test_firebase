@@ -1,8 +1,8 @@
 "use client";
 
 import { useAuth } from '@/hooks/use-auth';
-import { useFirebase, useDoc, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where, collectionGroup } from 'firebase/firestore';
+import { classes as allClasses, materials as allMaterials, assignments as allAssignments, submissions as allSubmissions } from '@/lib/data';
+import { useState, useEffect } from 'react';
 
 import { notFound } from 'next/navigation';
 import Image from 'next/image';
@@ -20,51 +20,36 @@ type ClassPageProps = {
 };
 
 export default function ClassPage({ params }: ClassPageProps) {
-    const { user, loading: authLoading } = useAuth();
-    const { firestore } = useFirebase();
-
-    // The path to the class document is unknown without the guruId.
-    // This is a significant schema design issue. We must query collectionGroup instead.
-    const classDocRef = useMemoFirebase(() => {
-        if (!firestore) return null;
-        // This is a fake path, we can't know the guruId.
-        // The query below is what will actually work.
-        return doc(firestore, 'classes', params.classId);
-    }, [firestore, params.classId]);
+    const { loading: authLoading } = useAuth();
+    const [isLoading, setIsLoading] = useState(true);
     
-    // We'll use a collectionGroup query to find the class, which works but is less efficient.
-    const classQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
-        return query(collectionGroup(firestore, 'classes'), where('__name__', '==', `users/unknown/classes/${params.classId}`));
-        // This is still broken because we don't know the guruId.
-        // We have to fetch ALL classes and filter.
-    }, [firestore, params.classId]);
+    const [classData, setClassData] = useState<Class | null>(null);
+    const [classMaterials, setClassMaterials] = useState<Material[]>([]);
+    const [classAssignments, setClassAssignments] = useState<Assignment[]>([]);
+    const [classSubmissions, setClassSubmissions] = useState<Submission[]>([]);
 
-    const { data: classData, isLoading: classLoading } = useDoc<Class>(classDocRef);
+    useEffect(() => {
+        setIsLoading(true);
+        const foundClass = allClasses.find(c => c.id === params.classId);
 
-    const materialsQuery = useMemoFirebase(() => {
-      if(!firestore) return null;
-      return query(collectionGroup(firestore, 'materials'), where('classId', '==', params.classId));
-    }, [firestore, params.classId]);
-    const { data: classMaterials, isLoading: materialsLoading } = useCollection<Material>(materialsQuery);
+        if (foundClass) {
+            setClassData(foundClass);
+            const materials = allMaterials.filter(m => m.classId === foundClass.id);
+            setClassMaterials(materials);
+            
+            const assignments = allAssignments.filter(a => a.classId === foundClass.id);
+            setClassAssignments(assignments);
 
-    const assignmentsQuery = useMemoFirebase(() => {
-      if(!firestore) return null;
-      return query(collectionGroup(firestore, 'assignments'), where('classId', '==', params.classId));
-    }, [firestore, params.classId]);
-    const { data: classAssignments, isLoading: assignmentsLoading } = useCollection<Assignment>(assignmentsQuery);
+            const assignmentIds = assignments.map(a => a.id);
+            const submissions = allSubmissions.filter(s => assignmentIds.includes(s.assignmentId));
+            setClassSubmissions(submissions);
+        }
+        
+        setIsLoading(false);
+    }, [params.classId]);
+
     
-    const assignmentIds = classAssignments?.map(a => a.id) || [];
-    
-    const submissionsQuery = useMemoFirebase(() => {
-        if (!firestore || assignmentIds.length === 0) return null;
-        return query(collectionGroup(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds));
-    }, [firestore, assignmentIds]);
-    const { data: classSubmissions, isLoading: submissionsLoading } = useCollection<Submission>(submissionsQuery);
-
-    const isLoading = authLoading || classLoading || materialsLoading || assignmentsLoading || submissionsLoading;
-    
-    if (isLoading) {
+    if (authLoading || isLoading) {
         return (
             <div className="space-y-6">
                 <Card className="overflow-hidden">
@@ -81,8 +66,6 @@ export default function ClassPage({ params }: ClassPageProps) {
     }
 
     if (!classData) {
-        // Because of the schema design, we can't reliably fetch a class by ID alone.
-        // For now, we'll show notFound, but this points to a larger issue.
         notFound();
     }
 
@@ -109,13 +92,13 @@ export default function ClassPage({ params }: ClassPageProps) {
                     <TabsTrigger value="assignments">Assignments</TabsTrigger>
                 </TabsList>
                 <TabsContent value="materials">
-                    <MaterialSection initialMaterials={classMaterials || []} />
+                    <MaterialSection initialMaterials={classMaterials} />
                 </TabsContent>
                 <TabsContent value="assignments">
                     <AssignmentSection 
                         classId={classData.id}
-                        initialAssignments={classAssignments || []} 
-                        initialSubmissions={classSubmissions || []} 
+                        initialAssignments={classAssignments} 
+                        initialSubmissions={classSubmissions} 
                     />
                 </TabsContent>
             </Tabs>
