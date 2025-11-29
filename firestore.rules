@@ -1,93 +1,11 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper Functions
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function isAdmin() {
-      return isSignedIn() && getUserData().role == 'Admin';
-    }
-
-    function isGuru() {
-      return isSignedIn() && getUserData().role == 'Guru';
-    }
-    
-    function isSiswa() {
-      return isSignedIn() && getUserData().role == 'Siswa';
-    }
-
-    function isClassMember(classId) {
-      if (!isSignedIn()) {
-        return false;
-      }
-      let classDoc = get(/databases/$(database)/documents/classes/$(classId));
-      let studentIds = classDoc.data.studentIds;
-      return request.auth.uid == classDoc.data.guruId || (studentIds is list && request.auth.uid in studentIds);
-    }
-    
-    // User profiles can be read by any signed in user. Only owner can write.
-    match /users/{userId} {
-      allow get, list: if isSignedIn();
-      allow write: if isOwner(userId);
-    }
-
-    // Classes can be created by Gurus. They can be read by any class member.
-    // They can only be updated/deleted by the owning Guru.
-    match /classes/{classId} {
-      allow read: if isClassMember(classId) || isAdmin();
-      allow create: if isGuru();
-      allow update, delete: if isOwner(get(/databases/$(database)/documents/classes/$(classId)).data.guruId) || isAdmin();
-    }
-    
-    // Collection group query for classes
-    match /{path=**}/classes/{classId} {
-       allow read: if isClassMember(classId) || isAdmin();
-    }
-
-    // Assignments can be read by any class member.
-    // They can only be created/updated/deleted by the class Guru.
-    match /assignments/{assignmentId} {
-       allow read: if isClassMember(resource.data.classId) || isAdmin();
-       allow create: if isGuru();
-       allow update, delete: if isOwner(get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.guruId) || isAdmin();
-    }
-    
-    // Submissions can be created by any student in the class.
-    // They can only be read by the student who submitted it or the class Guru.
-    match /submissions/{submissionId} {
-        allow read: if isOwner(resource.data.studentId) || isOwner(get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.guruId) || isAdmin();
-        allow create: if isSiswa();
-        allow update: if isOwner(get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.guruId) || isAdmin();
-        allow delete: if isOwner(resource.data.studentId) || isAdmin();
-    }
-    
-    // Appeals can be created by the student who made the submission.
-    // They can be read by the student or the Guru.
-    // They can only be updated by the Guru.
-    match /appeals/{appealId} {
-        allow read: if isOwner(resource.data.studentId) || isOwner(get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.guruId) || isAdmin();
-        allow create: if isSiswa();
-        allow update: if isOwner(get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.guruId) || isAdmin();
-        allow delete: if isOwner(resource.data.studentId) || isAdmin();
-    }
-    
-    // Materials can be read by any class member.
-    // They can only be created/updated/deleted by the class Guru.
-    match /materialSummaries/{materialId} {
-        allow read: if isClassMember(resource.data.classId) || isAdmin();
-        allow create: if isGuru();
-        allow update, delete: if isOwner(get(/databases/$(database)/documents/classes/$(resource.data.classId)).data.guruId) || isAdmin();
+    // WARNING: These rules are completely insecure and for development purposes only.
+    // They allow anyone to read, write, and delete any data in your database.
+    // You MUST secure your database before going to production.
+    match /{document=**} {
+      allow read, write: if true;
     }
   }
 }
