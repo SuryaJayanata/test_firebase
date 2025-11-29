@@ -21,7 +21,7 @@ const SummarizeUploadedMaterialInputSchema = z.object({
 export type SummarizeUploadedMaterialInput = z.infer<typeof SummarizeUploadedMaterialInputSchema>;
 
 const SummarizeUploadedMaterialOutputSchema = z.object({
-  summary: z.string().describe('A concise summary of the PDF material.'),
+  summary: z.string().describe('A concise summary of the PDF material, formatted with bullet points.'),
   progress: z.string().describe('Progress of the summarization. This field is manually set.'),
 });
 export type SummarizeUploadedMaterialOutput = z.infer<typeof SummarizeUploadedMaterialOutputSchema>;
@@ -36,7 +36,7 @@ const prompt = ai.definePrompt({
   name: 'summarizeUploadedMaterialPrompt',
   input: {schema: SummarizeUploadedMaterialInputSchema},
   output: {schema: SummarizeUploadedMaterialOutputSchema},
-  prompt: `You are an expert summarizer of PDF documents. First, identify the primary language of the document. Then, create a concise and informative summary of the document in that same language.\n\nDocument: {{media url=pdfDataUri}}`,
+  prompt: `You are an expert summarizer of PDF documents. First, identify the primary language of the document. Then, create a concise and informative summary of the document in that same language. Please format the summary using bullet points to make it easier to read and understand.\n\nDocument: {{media url=pdfDataUri}}`,
 });
 
 const summarizeUploadedMaterialFlow = ai.defineFlow(
