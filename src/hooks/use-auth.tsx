@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { Auth, User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc, getDoc, collection, getDocs, query, where, Firestore } from 'firebase/firestore';
+import { doc, setDoc, getDoc, collection, getDocs, query, where, Firestore, addDoc } from 'firebase/firestore';
 
 import type { User, Role, Class, Material, Assignment, Submission, Appeal } from '@/lib/types';
 import { useFirebase, useUser, useCollection, useMemoFirebase } from '@/firebase';
@@ -25,7 +25,7 @@ interface AuthContextType {
   register: (name: string, email: string, role: Role) => Promise<boolean>;
   loading: boolean;
   data: DataStore;
-  setData: (data: Partial<DataStore>) => void; // This will now likely be used for optimistic updates or specific local state
+  setData: (data: Partial<DataStore>) => void; 
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -60,14 +60,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [firebaseUser, isUserLoading, firestore]);
   
-  // Data fetching from firestore
   const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
   const { data: usersData } = useCollection<User>(usersQuery);
   
   const classesQuery = useMemoFirebase(() => {
       if (!user) return null;
       if (user.role === 'Guru') {
-          return query(collection(firestore, 'classes'), where('guruId', '==', user.id));
+          return query(collection(firestore, 'users', user.id, 'classes'));
       }
       return query(collection(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
   }, [firestore, user]);
@@ -76,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const assignmentsCollectionRef = useMemoFirebase(() => {
     if (!classesData || classesData.length === 0) return null;
     const classIds = classesData.map(c => c.id);
+    if (classIds.length === 0) return null;
     return query(collection(firestore, 'assignments'), where('classId', 'in', classIds));
   }, [firestore, classesData]);
   const { data: assignmentsData } = useCollection<Assignment>(assignmentsCollectionRef);
@@ -83,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const materialsCollectionRef = useMemoFirebase(() => {
     if (!classesData || classesData.length === 0) return null;
     const classIds = classesData.map(c => c.id);
+    if (classIds.length === 0) return null;
     return query(collection(firestore, 'materials'), where('classId', 'in', classIds));
   }, [firestore, classesData]);
   const { data: materialsData } = useCollection<Material>(materialsCollectionRef);
@@ -90,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const submissionsCollectionRef = useMemoFirebase(() => {
     if (!assignmentsData || assignmentsData.length === 0) return null;
     const assignmentIds = assignmentsData.map(a => a.id);
+    if (assignmentIds.length === 0) return null;
     if(user?.role === 'Siswa') {
         return query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id));
     }
@@ -100,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const appealsCollectionRef = useMemoFirebase(() => {
     if (!submissionsData || submissionsData.length === 0) return null;
     const submissionIds = submissionsData.map(s => s.id);
+     if (submissionIds.length === 0) return null;
     return query(collection(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
   }, [firestore, submissionsData]);
   const { data: appealsData } = useCollection<Appeal>(appealsCollectionRef);
@@ -116,17 +119,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Redirect logic
   useEffect(() => {
-    if (!loading && !user && !['/login', '/register', '/'].includes(pathname)) {
+    if (!loading && !user && !isUserLoading && !['/login', '/register', '/'].includes(pathname)) {
       router.push('/login');
     }
-    if (!loading && user && ['/login', '/register', '/'].includes(pathname)) {
+    if (!loading && user && !isUserLoading && ['/login', '/register', '/'].includes(pathname)) {
       router.push('/dashboard');
     }
-  }, [user, loading, router, pathname]);
+  }, [user, loading, isUserLoading, router, pathname]);
 
   const login = async (email: string): Promise<boolean> => {
     try {
-      // NOTE: For simplicity, we are using a fixed password. In a real app, you'd get this from the user.
       await signInWithEmailAndPassword(auth, email, 'password123');
       router.push('/dashboard');
       return true;
@@ -150,10 +152,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         name,
         email,
         role,
-        avatarUrl: `https://picsum.photos/seed/${name}/100/100`
+        avatarUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/100/100`
       };
       
-      // Create user profile in Firestore
       await setDoc(doc(firestore, "users", userCredential.user.uid), newUser);
 
       setUser(newUser);
@@ -165,12 +166,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const setData = (newData: Partial<DataStore>) => {
-    // This function will need to be re-thought with Firestore.
-    // For now, it could be used for optimistic updates or local state changes.
-    // However, direct writes to Firestore are preferred.
-    console.warn("setData is called, but writes should go to Firestore directly.");
-  };
+ const setData = async (data: Partial<DataStore>) => {
+    // This function is now responsible for writing data to Firestore
+    try {
+        if (data.classes && user) {
+            const classData = data.classes[data.classes.length - 1]; // Assuming new class is last
+             const newClassData = {
+                ...classData,
+                guruId: user.id,
+                studentIds: [],
+            };
+            await addDoc(collection(firestore, 'users', user.id, 'classes'), newClassData);
+        }
+        // ... handle other data types similarly
+    } catch (error) {
+        console.error("Error writing to Firestore:", error);
+    }
+};
 
   const contextValue = { user, firebaseUser, login, logout, register, loading: isUserLoading || loading, data: allData, setData };
 

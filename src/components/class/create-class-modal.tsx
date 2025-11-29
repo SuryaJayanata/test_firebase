@@ -21,7 +21,6 @@ import { useToast } from '@/hooks/use-toast';
 type CreateClassModalProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
-  // onClassCreated is no longer needed as we write directly to Firestore
 };
 
 export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
@@ -47,15 +46,16 @@ export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
     };
 
     try {
-      const docRef = await addDoc(collection(firestore, "classes"), newClassData);
-      // The useCollection hook will automatically update the UI
-      toast({
-        title: "Class Created",
-        description: `${name} has been successfully created.`
-      })
-      setIsOpen(false);
-      setName('');
-      setDescription('');
+      if (user?.role === 'Guru') {
+        await addDoc(collection(firestore, "users", user.id, "classes"), newClassData);
+        toast({
+          title: "Class Created",
+          description: `${name} has been successfully created.`
+        })
+        setIsOpen(false);
+        setName('');
+        setDescription('');
+      }
     } catch (error) {
       console.error("Error creating class: ", error);
        toast({
