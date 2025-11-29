@@ -1,9 +1,10 @@
+
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { Auth, User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc, getDoc, collection, getDocs, query, where, Firestore, addDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc, collection, getDocs, query, where, Firestore, addDoc, onSnapshot } from 'firebase/firestore';
 
 import type { User, Role, Class, Material, Assignment, Submission, Appeal } from '@/lib/types';
 import { useFirebase, useUser, useCollection, useMemoFirebase } from '@/firebase';
@@ -34,88 +35,134 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { auth, firestore, isUserLoading, user: firebaseUser } = useFirebase();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [dataStore, setDataStore] = useState<DataStore>({
+    users: [],
+    classes: [],
+    materials: [],
+    assignments: [],
+    submissions: [],
+    appeals: [],
+  });
   const router = useRouter();
   const pathname = usePathname();
 
   // Fetch user profile from Firestore when firebaseUser changes
   useEffect(() => {
-    const fetchUserProfile = async () => {
-      if (firebaseUser) {
-        const userDocRef = doc(firestore, "users", firebaseUser.uid);
-        const userDocSnap = await getDoc(userDocRef);
-        if (userDocSnap.exists()) {
-          setUser(userDocSnap.data() as User);
+    if (isUserLoading) {
+      setLoading(true);
+      return;
+    }
+    if (firebaseUser) {
+      const userDocRef = doc(firestore, "users", firebaseUser.uid);
+      const unsubscribe = onSnapshot(userDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          setUser(docSnap.data() as User);
         } else {
-          // Handle case where user is authenticated but profile doesn't exist
-          setUser(null); 
+          setUser(null);
         }
-      } else {
-        setUser(null);
-      }
+        setLoading(false);
+      });
+      return () => unsubscribe();
+    } else {
+      setUser(null);
       setLoading(false);
-    };
-
-    if (!isUserLoading) {
-      fetchUserProfile();
     }
   }, [firebaseUser, isUserLoading, firestore]);
   
-  const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
-  const { data: usersData } = useCollection<User>(usersQuery);
-  
-  const classesQuery = useMemoFirebase(() => {
-      if (!user) return null;
-      if (user.role === 'Guru') {
-          return query(collection(firestore, 'users', user.id, 'classes'));
-      }
-      return query(collection(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
-  }, [firestore, user]);
-  const { data: classesData } = useCollection<Class>(classesQuery);
+  // New combined useEffect for fetching all data based on user role
+  useEffect(() => {
+    if (!user) {
+      setDataStore({ users: [], classes: [], materials: [], assignments: [], submissions: [], appeals: [] });
+      return;
+    };
 
-  const assignmentsCollectionRef = useMemoFirebase(() => {
-    if (!classesData || classesData.length === 0) return null;
-    const classIds = classesData.map(c => c.id);
-    if (classIds.length === 0) return null;
-    return query(collection(firestore, 'assignments'), where('classId', 'in', classIds));
-  }, [firestore, classesData]);
-  const { data: assignmentsData } = useCollection<Assignment>(assignmentsCollectionRef);
-  
-  const materialsCollectionRef = useMemoFirebase(() => {
-    if (!classesData || classesData.length === 0) return null;
-    const classIds = classesData.map(c => c.id);
-    if (classIds.length === 0) return null;
-    return query(collection(firestore, 'materials'), where('classId', 'in', classIds));
-  }, [firestore, classesData]);
-  const { data: materialsData } = useCollection<Material>(materialsCollectionRef);
-  
-  const submissionsCollectionRef = useMemoFirebase(() => {
-    if (!assignmentsData || assignmentsData.length === 0) return null;
-    const assignmentIds = assignmentsData.map(a => a.id);
-    if (assignmentIds.length === 0) return null;
-    if(user?.role === 'Siswa') {
-        return query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id));
+    let usersUnsubscribe = () => {};
+    let classesUnsubscribe = () => {};
+    let materialsUnsubscribe = () => {};
+    let assignmentsUnsubscribe = () => {};
+    let submissionsUnsubscribe = () => {};
+    let appealsUnsubscribe = () => {};
+
+    // 1. Fetch Users (only for Admin)
+    if (user.role === 'Admin') {
+      const usersQuery = query(collection(firestore, 'users'));
+      usersUnsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        const users = snapshot.docs.map(doc => ({ ...doc.data() as User, id: doc.id }));
+        setDataStore(prev => ({ ...prev, users }));
+      });
     }
-    return query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds));
-  }, [firestore, assignmentsData, user]);
-  const { data: submissionsData } = useCollection<Submission>(submissionsCollectionRef);
 
-  const appealsCollectionRef = useMemoFirebase(() => {
-    if (!submissionsData || submissionsData.length === 0) return null;
-    const submissionIds = submissionsData.map(s => s.id);
-     if (submissionIds.length === 0) return null;
-    return query(collection(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
-  }, [firestore, submissionsData]);
-  const { data: appealsData } = useCollection<Appeal>(appealsCollectionRef);
-  
-  const allData: DataStore = useMemo(() => ({
-      users: usersData || [],
-      classes: classesData || [],
-      assignments: assignmentsData || [],
-      materials: materialsData || [],
-      submissions: submissionsData || [],
-      appeals: appealsData || [],
-  }), [usersData, classesData, assignmentsData, materialsData, submissionsData, appealsData]);
+    // 2. Fetch Classes
+    const classesQuery = user.role === 'Guru'
+      ? query(collection(firestore, `users/${user.id}/classes`))
+      : query(collection(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
+      
+    classesUnsubscribe = onSnapshot(classesQuery, (classesSnapshot) => {
+      const fetchedClasses = classesSnapshot.docs.map(doc => ({ ...doc.data() as Class, id: doc.id }));
+      setDataStore(prev => ({ ...prev, classes: fetchedClasses }));
 
+      if (fetchedClasses.length === 0) {
+        setDataStore(prev => ({ ...prev, materials: [], assignments: [], submissions: [], appeals: [] }));
+        return;
+      }
+      
+      const classIds = fetchedClasses.map(c => c.id);
+
+      // 3. Fetch Materials
+      const materialsQuery = query(collection(firestore, 'materials'), where('classId', 'in', classIds));
+      materialsUnsubscribe = onSnapshot(materialsQuery, (snapshot) => {
+        const materials = snapshot.docs.map(doc => ({ ...doc.data() as Material, id: doc.id }));
+        setDataStore(prev => ({ ...prev, materials }));
+      });
+
+      // 4. Fetch Assignments
+      const assignmentsQuery = query(collection(firestore, 'assignments'), where('classId', 'in', classIds));
+      assignmentsUnsubscribe = onSnapshot(assignmentsQuery, (snapshot) => {
+        const assignments = snapshot.docs.map(doc => ({ ...doc.data() as Assignment, id: doc.id }));
+        setDataStore(prev => ({ ...prev, assignments }));
+
+        if (assignments.length === 0) {
+            setDataStore(prev => ({ ...prev, submissions: [], appeals: [] }));
+            return;
+        }
+
+        const assignmentIds = assignments.map(a => a.id);
+        
+        // 5. Fetch Submissions
+        const submissionsQuery = user.role === 'Siswa'
+            ? query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id))
+            : query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds));
+        
+        submissionsUnsubscribe = onSnapshot(submissionsQuery, (snapshot) => {
+          const submissions = snapshot.docs.map(doc => ({ ...doc.data() as Submission, id: doc.id }));
+          setDataStore(prev => ({ ...prev, submissions }));
+
+          if (submissions.length === 0) {
+              setDataStore(prev => ({ ...prev, appeals: [] }));
+              return;
+          }
+
+          const submissionIds = submissions.map(s => s.id);
+          
+          // 6. Fetch Appeals
+          const appealsQuery = query(collection(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
+          appealsUnsubscribe = onSnapshot(appealsQuery, (snapshot) => {
+            const appeals = snapshot.docs.map(doc => ({ ...doc.data() as Appeal, id: doc.id }));
+            setDataStore(prev => ({ ...prev, appeals }));
+          });
+        });
+      });
+    });
+
+    return () => {
+      usersUnsubscribe();
+      classesUnsubscribe();
+      materialsUnsubscribe();
+      assignmentsUnsubscribe();
+      submissionsUnsubscribe();
+      appealsUnsubscribe();
+    }
+  }, [user, firestore]);
 
   // Redirect logic
   useEffect(() => {
@@ -157,7 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       await setDoc(doc(firestore, "users", userCredential.user.uid), newUser);
 
-      setUser(newUser);
+      // No need to call setUser here, the onSnapshot listener will do it.
       router.push('/dashboard');
       return true;
     } catch (error) {
@@ -169,22 +216,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
  const setData = async (data: Partial<DataStore>) => {
     // This function is now responsible for writing data to Firestore
     try {
-        if (data.classes && user) {
-            const classData = data.classes[data.classes.length - 1]; // Assuming new class is last
-             const newClassData = {
-                ...classData,
-                guruId: user.id,
-                studentIds: [],
-            };
-            await addDoc(collection(firestore, 'users', user.id, 'classes'), newClassData);
+        if (data.classes && user && user.role === 'Guru') {
+             for (const classData of data.classes) {
+                if (!classData.id.startsWith('class-')) { // A crude way to check if it's a new class
+                    await addDoc(collection(firestore, 'users', user.id, 'classes'), classData);
+                }
+            }
         }
-        // ... handle other data types similarly
+        if (data.assignments && user && user.role === 'Guru') {
+             for (const assignment of data.assignments) {
+                if (!assignment.id.startsWith('assign-')) {
+                     await addDoc(collection(firestore, 'assignments'), assignment);
+                }
+            }
+        }
+         if (data.submissions && user && user.role === 'Siswa') {
+             for (const submission of data.submissions) {
+                if (!submission.id.startsWith('sub-')) {
+                     await addDoc(collection(firestore, 'submissions'), submission);
+                }
+            }
+        }
+        if (data.appeals && user && user.role === 'Siswa') {
+             for (const appeal of data.appeals) {
+                if (!appeal.id.startsWith('appeal-')) {
+                     await addDoc(collection(firestore, 'appeals'), appeal);
+                }
+            }
+        }
     } catch (error) {
         console.error("Error writing to Firestore:", error);
     }
 };
 
-  const contextValue = { user, firebaseUser, login, logout, register, loading: isUserLoading || loading, data: allData, setData };
+  const contextValue = { user, firebaseUser, login, logout, register, loading, data: dataStore, setData };
 
   return (
     <AuthContext.Provider value={contextValue}>
