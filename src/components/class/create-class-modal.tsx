@@ -1,7 +1,6 @@
-'use client';
+"use client";
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import type { Class } from '@/lib/types';
 import {
   Dialog,
   DialogContent,
@@ -32,7 +31,7 @@ export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = async () => {
-    if (!name || !description || !user) return;
+    if (!name || !description || !user || !firestore) return;
 
     setIsLoading(true);
 
@@ -47,7 +46,10 @@ export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
 
     try {
       if (user?.role === 'Guru') {
-        await addDoc(collection(firestore, "users", user.id, "classes"), newClassData);
+        // Path: /users/{guruId}/classes/{classId}
+        const userClassesCollection = collection(firestore, "users", user.id, "classes");
+        await addDoc(userClassesCollection, newClassData);
+        
         toast({
           title: "Class Created",
           description: `${name} has been successfully created.`
