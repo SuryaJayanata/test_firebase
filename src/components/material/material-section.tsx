@@ -1,6 +1,9 @@
 "use client"
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
+import { useFirebase } from "@/firebase"
+import { collection } from "firebase/firestore"
+import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates"
 import { summarizeUploadedMaterial } from "@/ai/flows/summarize-uploaded-material"
 import type { Material } from "@/lib/types"
 
@@ -18,8 +21,9 @@ type MaterialSectionProps = {
 
 export function MaterialSection({ initialMaterials }: MaterialSectionProps) {
     const { user } = useAuth()
+    const { firestore } = useFirebase();
     const { toast } = useToast()
-    const [materials, setMaterials] = useState(initialMaterials)
+    const materials = initialMaterials
     const [file, setFile] = useState<File | null>(null)
     const [fileName, setFileName] = useState("")
     const [summary, setSummary] = useState("")
@@ -52,6 +56,15 @@ export function MaterialSection({ initialMaterials }: MaterialSectionProps) {
                 const result = await summarizeUploadedMaterial({ pdfDataUri })
                 setSummary(result.summary)
                 setEditableSummary(result.summary)
+
+                const newMaterial: Omit<Material, 'id'> = {
+                    classId: 'temp', // This should be passed as a prop
+                    name: fileName,
+                    summary: result.summary,
+                    pdfUrl: '#', // Placeholder
+                };
+                addDocumentNonBlocking(collection(firestore, 'materials'), newMaterial);
+
                 toast({ title: "Summarization complete!", description: result.progress })
             }
         } catch (error) {
@@ -146,4 +159,3 @@ export function MaterialSection({ initialMaterials }: MaterialSectionProps) {
 }
 // Dummy Label component for compilation
 const Label = (props: React.LabelHTMLAttributes<HTMLLabelElement>) => <label {...props} />
-

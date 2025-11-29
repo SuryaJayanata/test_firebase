@@ -1,50 +1,41 @@
 "use client";
 
 import { useAuth } from '@/hooks/use-auth';
-import { assignments as allAssignments, submissions as allSubmissions, users as allUsers, classes as allClasses } from '@/lib/data';
 import type { Assignment, Submission, Class, User } from '@/lib/types';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { SubmissionSection } from '@/components/assignment/submission-section';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 type AssignmentPageProps = {
     params: { classId: string; assignmentId: string; };
 };
 
 export default function AssignmentPage({ params }: AssignmentPageProps) {
-    const { loading: authLoading } = useAuth();
-
-    const [assignment, setAssignment] = useState<Assignment | undefined>(undefined);
-    const [classData, setClassData] = useState<Class | undefined>(undefined);
-    const [assignmentSubmissions, setAssignmentSubmissions] = useState<Submission[]>([]);
-    const [studentUsers, setStudentUsers] = useState<User[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const { allData, isDataLoading } = useAuth();
     
-    useEffect(() => {
-        setIsLoading(true);
-        const foundAssignment = allAssignments.find(a => a.id === params.assignmentId);
-        setAssignment(foundAssignment);
-
-        if (foundAssignment) {
-            const foundClass = allClasses.find(c => c.id === foundAssignment.classId);
-            setClassData(foundClass);
-
-            const submissions = allSubmissions.filter(s => s.assignmentId === foundAssignment.id);
-            setAssignmentSubmissions(submissions);
-
-            if (foundClass) {
-                const students = allUsers.filter(u => foundClass.studentIds.includes(u.id));
-                setStudentUsers(students);
-            }
+    const { assignment, classData, assignmentSubmissions, studentUsers } = useMemo(() => {
+        const foundAssignment = allData.assignments.find(a => a.id === params.assignmentId);
+        if (!foundAssignment) {
+            return { assignment: undefined, classData: undefined, assignmentSubmissions: [], studentUsers: [] };
         }
-        setIsLoading(false);
-    }, [params.assignmentId, params.classId]);
+
+        const foundClass = allData.classes.find(c => c.id === foundAssignment.classId);
+        const submissions = allData.submissions.filter(s => s.assignmentId === foundAssignment.id);
+        
+        let students: User[] = [];
+        if (foundClass) {
+            students = allData.users.filter(u => foundClass.studentIds.includes(u.id));
+        }
+
+        return { assignment: foundAssignment, classData: foundClass, assignmentSubmissions: submissions, studentUsers: students };
+
+    }, [allData, params.assignmentId, params.classId]);
 
 
-    if (authLoading || isLoading) {
+    if (isDataLoading) {
         return (
              <div className="space-y-6">
                 <Card>

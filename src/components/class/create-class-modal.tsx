@@ -16,6 +16,11 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 
+import { useFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+import { addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+
+
 type CreateClassModalProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
@@ -24,6 +29,7 @@ type CreateClassModalProps = {
 
 export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateClassModalProps) {
   const { user } = useAuth();
+  const { firestore } = useFirebase();
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -34,8 +40,7 @@ export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateCl
 
     setIsLoading(true);
 
-    const newClass: Class = {
-      id: `class-${Date.now()}`,
+    const newClass: Omit<Class, 'id'> = {
       name,
       description,
       guruId: user.id,
@@ -44,7 +49,8 @@ export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateCl
       bannerUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/800/200`,
     };
 
-    onClassCreated(newClass);
+    const classesCollectionRef = collection(firestore, 'classes');
+    await addDocumentNonBlocking(classesCollectionRef, newClass);
     
     toast({
       title: "Class Created",

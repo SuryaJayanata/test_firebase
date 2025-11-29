@@ -18,15 +18,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('password123');
 
   const handleLogin = async () => {
-    const success = await login(email);
-    if (!success) {
+    try {
+      await login(email, password);
+      // On success, the AuthProvider will handle the redirect
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Login Failed",
-        description: "User not found. Please check your email.",
+        description: error.message || "Please check your email and password.",
       });
     }
-    // On success, the AuthProvider will handle the redirect
   };
 
   return (
@@ -40,7 +41,7 @@ export default function LoginPage() {
       <Card className="w-full max-w-sm shadow-xl">
         <CardHeader>
           <CardTitle className="font-headline">Welcome Back!</CardTitle>
-          <CardDescription>Enter your email to log in to your account.</CardDescription>
+          <CardDescription>Enter your email and password to log in.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid w-full items-center gap-4">
@@ -61,14 +62,12 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                readOnly
               />
-               <p className="text-xs text-muted-foreground">Default password is "password123"</p>
             </div>
           </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
-          <Button className="w-full" onClick={handleLogin} disabled={loading || !email}>
+          <Button className="w-full" onClick={handleLogin} disabled={loading || !email || !password}>
             {loading ? <Loader className="animate-spin" /> : "Login"}
           </Button>
           <p className="text-sm text-muted-foreground">

@@ -1,10 +1,9 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/hooks/use-auth';
 import type { Class, User } from '@/lib/types';
-import { users as allUsers, classes as allClasses } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, User as UserIcon } from 'lucide-react';
@@ -13,22 +12,13 @@ import { Badge } from '../ui/badge';
 import { Skeleton } from '../ui/skeleton';
 
 export function ClassList() {
-  const { user, loading } = useAuth();
+  const { user, allData, isDataLoading } = useAuth();
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
-  const [classesData, setClassesData] = useState<Class[]>([]);
-  const [usersData, setUsersData] = useState<User[]>(allUsers);
+  
+  const { classes: classesData, users: usersData } = allData;
 
-  useEffect(() => {
-    if (user) {
-      if (user.role === 'Guru') {
-        setClassesData(allClasses.filter(c => c.guruId === user.id));
-      } else if (user.role === 'Siswa') {
-        setClassesData(allClasses.filter(c => c.studentIds.includes(user.id)));
-      }
-    }
-  }, [user]);
 
-  if (loading) {
+  if (isDataLoading) {
     return (
       <div>
         <div className="flex justify-between items-center mb-6">
@@ -60,8 +50,7 @@ export function ClassList() {
   }
 
   const handleClassCreated = (newClass: Class) => {
-    allClasses.push(newClass);
-    setClassesData(prev => [...prev, newClass]);
+    // This will now be handled by Firestore real-time updates
   }
 
   return (

@@ -1,8 +1,11 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import { useFirebase } from '@/firebase';
+import { addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { collection, doc } from 'firebase/firestore';
+
 import type { Assignment, Submission, User, Appeal } from '@/lib/types';
-import { submissions as allSubmissions, appeals as allAppeals } from '@/lib/data';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,18 +23,15 @@ type SubmissionSectionProps = {
 };
 
 export function SubmissionSection({ assignment, initialSubmissions, students }: SubmissionSectionProps) {
-    const { user } = useAuth();
+    const { user, allData } = useAuth();
+    const { firestore } = useFirebase();
     const { toast } = useToast();
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [isAppealModalOpen, setAppealModalOpen] = useState(false);
-    const [submissions, setSubmissions] = useState<Submission[]>(initialSubmissions);
-    const [appeals, setAppeals] = useState<Appeal[]>(allAppeals.filter(a => initialSubmissions.map(s => s.id).includes(a.submissionId)));
     
-    useEffect(() => {
-        setSubmissions(initialSubmissions);
-        setAppeals(allAppeals.filter(a => initialSubmissions.map(s => s.id).includes(a.submissionId)));
-    }, [initialSubmissions]);
+    const submissions = initialSubmissions;
+    const appeals = allData.appeals.filter(a => initialSubmissions.map(s => s.id).includes(a.submissionId));
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         if (event.target.files && event.target.files[0]) {
@@ -47,8 +47,7 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
         const reader = new FileReader();
         reader.readAsDataURL(selectedFile);
         reader.onload = () => {
-            const newSubmission: Submission = {
-                id: `sub-${Date.now()}`,
+            const newSubmission: Omit<Submission, 'id'> = {
                 assignmentId: assignment.id,
                 studentId: user.id,
                 submittedAt: new Date().toISOString(),
@@ -56,8 +55,7 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 grade: null,
             };
             
-            allSubmissions.push(newSubmission);
-            setSubmissions(prev => [...prev, newSubmission]);
+            addDocumentNonBlocking(collection(firestore, 'submissions'), newSubmission);
             
             setSelectedFile(null);
             setIsLoading(prev => ({ ...prev, upload: false }));
@@ -85,15 +83,14 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
                 keywords: assignment.keywords,
             });
             
-            const submissionIndex = allSubmissions.findIndex(s => s.id === submission.id);
-            if(submissionIndex > -1) {
-                allSubmissions[submissionIndex].grade = {
+            const submissionRef = doc(firestore, 'submissions', submission.id);
+            updateDocumentNonBlocking(submissionRef, {
+                grade: {
                     score: result.grade,
                     reasoning: result.reasoning,
                     gradedAt: new Date().toISOString()
-                };
-                setSubmissions([...allSubmissions].filter(s => s.assignmentId === assignment.id));
-            }
+                }
+            });
 
             toast({ title: 'Grading Complete', description: `Score: ${result.grade}` });
         } catch (error) {

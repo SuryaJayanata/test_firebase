@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
-import { classes as all_classes, appeals as all_appeals, submissions as all_submissions, users as all_users, assignments as all_assignments } from '@/lib/data';
 import type { Class, Appeal, Submission, User, Assignment } from "@/lib/types";
 
 import { Button } from "@/components/ui/button";
@@ -10,28 +9,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ArrowRight, BookCopy, MessageSquareWarning } from "lucide-react";
 import Image from "next/image";
 import { Skeleton } from "../ui/skeleton";
-import { useState, useEffect } from "react";
 
 export function GuruDashboard() {
-  const { user, loading } = useAuth();
-  const [guruClasses, setGuruClasses] = useState<Class[]>([]);
-  const [pendingAppeals, setPendingAppeals] = useState<Appeal[]>([]);
+  const { user, allData, isDataLoading } = useAuth();
 
-  useEffect(() => {
-    if (user) {
-      const classes = all_classes.filter(c => c.guruId === user.id);
-      setGuruClasses(classes);
-      
-      const classIds = classes.map(c => c.id);
-      const assignmentIds = all_assignments.filter(a => classIds.includes(a.classId)).map(a => a.id);
-      const submissionIds = all_submissions.filter(s => assignmentIds.includes(s.assignmentId)).map(s => s.id);
-      const appeals = all_appeals.filter(a => submissionIds.includes(a.submissionId) && a.status === 'Pending');
-      setPendingAppeals(appeals);
-    }
-  }, [user]);
-  
-
-  if (loading) {
+  if (isDataLoading) {
     return (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             <div className="lg:col-span-2 space-y-6">
@@ -45,6 +27,10 @@ export function GuruDashboard() {
   }
   
   if (!user) return null;
+
+  const { classes, appeals, submissions, users, assignments } = allData;
+  const guruClasses = classes.filter(c => c.guruId === user.id);
+  const pendingAppeals = appeals.filter(a => a.status === 'Pending');
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -103,9 +89,9 @@ export function GuruDashboard() {
                     </TableHeader>
                     <TableBody>
                         {pendingAppeals.map(appeal => {
-                            const submission = all_submissions?.find(s => s.id === appeal.submissionId);
-                            const student = all_users?.find(u => u.id === appeal.studentId);
-                            const assignment = all_assignments?.find(a => a.id === submission?.assignmentId);
+                            const submission = submissions?.find(s => s.id === appeal.submissionId);
+                            const student = users?.find(u => u.id === appeal.studentId);
+                            const assignment = assignments?.find(a => a.id === submission?.assignmentId);
                             const studentClass = guruClasses?.find(c => c.id === assignment?.classId);
 
                             return (

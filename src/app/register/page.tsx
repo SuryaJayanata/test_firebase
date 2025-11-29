@@ -11,17 +11,18 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Logo } from "@/components/icons";
 import { useToast } from "@/hooks/use-toast";
+import { Loader } from "lucide-react";
 
 export default function RegisterPage() {
-  const { register } = useAuth();
+  const { register, loading } = useAuth();
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('password123'); // Default password
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>("Siswa");
 
   const handleRegister = async () => {
-    if (!name || !email || !role) {
+    if (!name || !email || !password || !role) {
       toast({
         variant: "destructive",
         title: "Registration Failed",
@@ -29,14 +30,7 @@ export default function RegisterPage() {
       });
       return;
     }
-    const success = await register(name, email, role);
-    if (!success) {
-      toast({
-        variant: "destructive",
-        title: "Registration Failed",
-        description: "An account with this email may already exist.",
-      });
-    }
+    await register(name, email, password, role);
   };
 
   return (
@@ -80,7 +74,6 @@ export default function RegisterPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-               <p className="text-xs text-muted-foreground">Default password is "password123"</p>
             </div>
             <div className="space-y-2">
                 <Label>I am a...</Label>
@@ -97,8 +90,8 @@ export default function RegisterPage() {
             </div>
         </CardContent>
         <CardFooter className="flex flex-col gap-4">
-          <Button className="w-full" onClick={handleRegister} disabled={!name || !email || !role}>
-            Register
+          <Button className="w-full" onClick={handleRegister} disabled={loading ||!name || !email || !password || !role}>
+            {loading ? <Loader className="animate-spin" /> : "Register"}
           </Button>
            <p className="text-sm text-muted-foreground">
             Already have an account? <Link href="/login" className="text-primary hover:underline">Log In</Link>

@@ -1,7 +1,6 @@
 "use client"
 
 import { useAuth } from '@/hooks/use-auth';
-import { appeals as all_appeals } from '@/lib/data';
 import type { Appeal, Submission, User, Assignment, Class } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -12,6 +11,9 @@ import { Label } from '@/components/ui/label';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { useState, useEffect } from 'react';
+import { doc } from 'firebase/firestore';
+import { useFirebase } from '@/firebase';
+import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 type AppealsClientPageProps = {
     initialAppeals: Appeal[];
@@ -29,6 +31,7 @@ export function AppealsClientPage({
     allClasses,
 }: AppealsClientPageProps) {
     const { user } = useAuth();
+    const { firestore } = useFirebase();
     const { toast } = useToast();
     const [revisedGrades, setRevisedGrades] = useState<Record<string, number>>({});
     const [pendingAppeals, setPendingAppeals] = useState<Appeal[]>([]);
@@ -52,17 +55,11 @@ export function AppealsClientPage({
     const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
 
     const handleFinalizeGrade = async (appeal: Appeal, submission: Submission, newGrade: number) => {
-        const appealIndex = all_appeals.findIndex(a => a.id === appeal.id);
-        if (appealIndex > -1) {
-            all_appeals[appealIndex].status = "Reviewed";
-        }
-        
-        const subIndex = allSubmissions.findIndex(s => s.id === submission.id);
-        if (subIndex > -1 && allSubmissions[subIndex].grade) {
-            (allSubmissions[subIndex].grade as any).score = newGrade;
-        }
+        const appealRef = doc(firestore, `appeals/${appeal.id}`);
+        updateDocumentNonBlocking(appealRef, { status: "Reviewed" });
 
-        setPendingAppeals(prev => prev.filter(a => a.id !== appeal.id));
+        const subRef = doc(firestore, `submissions/${submission.id}`);
+        updateDocumentNonBlocking(subRef, { grade: { ...submission.grade, score: newGrade } });
         
         toast({
             title: "Grade Finalized",
@@ -71,11 +68,9 @@ export function AppealsClientPage({
     };
 
     const handleRejectAppeal = async (appeal: Appeal) => {
-        const appealIndex = all_appeals.findIndex(a => a.id === appeal.id);
-        if (appealIndex > -1) {
-            all_appeals[appealIndex].status = "Reviewed";
-        }
-        setPendingAppeals(prev => prev.filter(a => a.id !== appeal.id));
+        const appealRef = doc(firestore, `appeals/${appeal.id}`);
+        updateDocumentNonBlocking(appealRef, { status: "Reviewed" });
+
         toast({
             title: "Appeal Rejected",
             description: "The appeal has been rejected and closed."

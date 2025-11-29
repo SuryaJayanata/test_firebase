@@ -2,13 +2,16 @@
 import { useState } from "react"
 import { useAuth } from "@/hooks/use-auth"
 import type { Appeal, Submission } from "@/lib/types"
-import { appeals } from "@/lib/data";
+import { doc, collection } from "firebase/firestore";
+import { useFirebase } from "@/firebase";
+import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates";
 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
+import { v4 as uuidv4 } from 'uuid';
 
 type AppealGradeModalProps = {
   isOpen: boolean
@@ -18,6 +21,7 @@ type AppealGradeModalProps = {
 
 export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeModalProps) {
   const { user } = useAuth();
+  const { firestore } = useFirebase();
   const [message, setMessage] = useState("")
   const { toast } = useToast()
 
@@ -31,8 +35,7 @@ export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeM
         return
     }
 
-    const newAppeal: Appeal = {
-      id: `appeal-${Date.now()}`,
+    const newAppeal: Omit<Appeal, 'id'> = {
       submissionId: submission.id,
       studentId: user.id,
       message,
@@ -40,8 +43,9 @@ export function AppealGradeModal({ isOpen, setIsOpen, submission }: AppealGradeM
       createdAt: new Date().toISOString(),
     }
     
-    appeals.push(newAppeal);
-
+    const appealsCollectionRef = collection(firestore, 'appeals');
+    addDocumentNonBlocking(appealsCollectionRef, newAppeal);
+    
     toast({
         title: "Banding Terkirim",
         description: "Banding Anda telah dikirim untuk ditinjau.",

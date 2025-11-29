@@ -32,7 +32,7 @@ function getTitleFromPathname(pathname: string): string {
 }
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, isDataLoading } = useAuth();
   const pathname = usePathname();
   const [title, setTitle] = useState("Dashboard");
   
@@ -76,7 +76,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex flex-col">
         <Header title={title} />
         <main className="flex flex-1 flex-col gap-4 p-4 lg:gap-6 lg:p-6 bg-background">
-            {children}
+            {isDataLoading ? <Skeleton className="h-full w-full" /> : children}
         </main>
       </div>
     </div>

@@ -1,6 +1,5 @@
 "use client";
 import { useAuth } from "@/hooks/use-auth";
-import { users as allUsers } from "@/lib/data";
 import type { User } from "@/lib/types";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -10,14 +9,14 @@ import { Badge } from "../ui/badge";
 import { Skeleton } from "../ui/skeleton";
 
 export function AdminDashboard() {
-  const { loading } = useAuth();
-  const users = allUsers;
+  const { allData, isDataLoading } = useAuth();
+  const { users } = allData;
   
   const getInitials = (name: string = "") => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
   }
 
-  if (loading) {
+  if (isDataLoading) {
     return (
         <Card>
             <CardHeader>

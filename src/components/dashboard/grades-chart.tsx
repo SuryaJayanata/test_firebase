@@ -15,7 +15,7 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart"
 import type { Submission, Assignment } from "@/lib/types"
-import { assignments as allAssignments } from "@/lib/data"
+import { useAuth } from "@/hooks/use-auth"
 import { useMemo, useState, useEffect } from "react"
 
 
@@ -24,7 +24,8 @@ type GradesChartProps = {
 }
 
 export function GradesChart({ submissions }: GradesChartProps) {
-  const [assignments, setAssignments] = useState<Assignment[]>(allAssignments);
+  const { allData } = useAuth();
+  const { assignments } = allData;
   
   const chartData = useMemo(() => {
     if (!assignments) return [];

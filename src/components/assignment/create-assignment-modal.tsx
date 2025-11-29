@@ -3,6 +3,10 @@ import { useState } from "react"
 import { format } from "date-fns"
 import type { Assignment } from "@/lib/types"
 
+import { useFirebase } from "@/firebase";
+import { collection } from "firebase/firestore";
+import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates";
+
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar"
 import { cn } from "@/lib/utils"
 
+
 type CreateAssignmentModalProps = {
   isOpen: boolean
   setIsOpen: (isOpen: boolean) => void
@@ -21,6 +26,7 @@ type CreateAssignmentModalProps = {
 }
 
 export function CreateAssignmentModal({ isOpen, setIsOpen, onAssignmentCreated, classId }: CreateAssignmentModalProps) {
+  const { firestore } = useFirebase();
   const [title, setTitle] = useState("")
   const [description, setDescription] = useState("")
   const [dueDate, setDueDate] = useState<Date>()
@@ -29,8 +35,7 @@ export function CreateAssignmentModal({ isOpen, setIsOpen, onAssignmentCreated, 
   const handleSubmit = () => {
     if (!title || !description || !dueDate || !classId) return
 
-    const newAssignment: Assignment = {
-      id: `assign-${Date.now()}`,
+    const newAssignment: Omit<Assignment, 'id'> = {
       classId,
       title,
       description,
@@ -38,7 +43,10 @@ export function CreateAssignmentModal({ isOpen, setIsOpen, onAssignmentCreated, 
       keywords: keywords.split(',').map(k => k.trim()).filter(k => k),
     }
 
-    onAssignmentCreated(newAssignment)
+    const assignmentsCollectionRef = collection(firestore, 'assignments');
+    addDocumentNonBlocking(assignmentsCollectionRef, newAssignment);
+
+    // onAssignmentCreated is now just for local state updates if needed, but not necessary with realtime listeners
     setIsOpen(false)
     setTitle("")
     setDescription("")

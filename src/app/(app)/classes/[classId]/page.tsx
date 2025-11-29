@@ -1,8 +1,7 @@
 "use client";
 
 import { useAuth } from '@/hooks/use-auth';
-import { classes as allClasses, materials as allMaterials, assignments as allAssignments, submissions as allSubmissions } from '@/lib/data';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 import { notFound } from 'next/navigation';
 import Image from 'next/image';
@@ -20,36 +19,24 @@ type ClassPageProps = {
 };
 
 export default function ClassPage({ params }: ClassPageProps) {
-    const { loading: authLoading } = useAuth();
-    const [isLoading, setIsLoading] = useState(true);
+    const { allData, isDataLoading } = useAuth();
     
-    const [classData, setClassData] = useState<Class | null>(null);
-    const [classMaterials, setClassMaterials] = useState<Material[]>([]);
-    const [classAssignments, setClassAssignments] = useState<Assignment[]>([]);
-    const [classSubmissions, setClassSubmissions] = useState<Submission[]>([]);
-
-    useEffect(() => {
-        setIsLoading(true);
-        const foundClass = allClasses.find(c => c.id === params.classId);
-
-        if (foundClass) {
-            setClassData(foundClass);
-            const materials = allMaterials.filter(m => m.classId === foundClass.id);
-            setClassMaterials(materials);
-            
-            const assignments = allAssignments.filter(a => a.classId === foundClass.id);
-            setClassAssignments(assignments);
-
-            const assignmentIds = assignments.map(a => a.id);
-            const submissions = allSubmissions.filter(s => assignmentIds.includes(s.assignmentId));
-            setClassSubmissions(submissions);
+    const { classData, classMaterials, classAssignments, classSubmissions } = useMemo(() => {
+        const foundClass = allData.classes.find(c => c.id === params.classId);
+        if (!foundClass) {
+            return { classData: null, classMaterials: [], classAssignments: [], classSubmissions: [] };
         }
-        
-        setIsLoading(false);
-    }, [params.classId]);
+
+        const materials = allData.materials.filter(m => m.classId === foundClass.id);
+        const assignments = allData.assignments.filter(a => a.classId === foundClass.id);
+        const assignmentIds = assignments.map(a => a.id);
+        const submissions = allData.submissions.filter(s => assignmentIds.includes(s.assignmentId));
+
+        return { classData: foundClass, classMaterials: materials, classAssignments: assignments, classSubmissions: submissions };
+    }, [allData, params.classId]);
 
     
-    if (authLoading || isLoading) {
+    if (isDataLoading) {
         return (
             <div className="space-y-6">
                 <Card className="overflow-hidden">
