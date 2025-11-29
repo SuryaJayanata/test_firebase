@@ -1,3 +1,4 @@
+
 "use client";
 import { useState } from 'react';
 import Link from 'next/link';
@@ -10,10 +11,30 @@ import { PlusCircle, User as UserIcon } from 'lucide-react';
 import { CreateClassModal } from './create-class-modal';
 import { Badge } from '../ui/badge';
 import { Skeleton } from '../ui/skeleton';
+import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, where, getDocs, collectionGroup } from 'firebase/firestore';
+
 
 export function ClassList() {
-  const { user, data, loading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const { firestore } = useFirebase();
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+
+  const classesQuery = useMemoFirebase(() => {
+    if (!firestore || !user?.id) return null;
+    if (user.role === 'Guru') {
+      return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
+    }
+    if (user.role === 'Siswa') {
+        return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
+    }
+    return null;
+  }, [user?.id, user?.role, firestore]);
+
+  const { data: classesData, isLoading: classesLoading } = useCollection<Class>(classesQuery);
+  const { data: usersData, isLoading: usersLoading } = useCollection<User>(collection(firestore, 'users'));
+
+  const loading = authLoading || classesLoading || usersLoading;
 
   if (loading) {
     return (
@@ -42,10 +63,8 @@ export function ClassList() {
 
   if (!user) return null;
 
-  const relevantClasses = data.classes;
-    
   const getGuruName = (guruId: string) => {
-    return data.users.find(u => u.id === guruId)?.name || 'Unknown';
+    return usersData?.find(u => u.id === guruId)?.name || 'Unknown';
   }
 
   return (
@@ -65,9 +84,9 @@ export function ClassList() {
           </Button>
         )}
       </div>
-      {relevantClasses.length > 0 ? (
+      {classesData && classesData.length > 0 ? (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {relevantClasses.map(c => (
+          {classesData.map(c => (
             <Link href={`/classes/${c.id}`} key={c.id}>
               <Card className="overflow-hidden h-full flex flex-col hover:border-primary transition-colors">
                 <div className="relative h-40 w-full">

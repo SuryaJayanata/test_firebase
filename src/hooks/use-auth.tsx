@@ -9,15 +9,6 @@ import { doc, setDoc, onSnapshot, collection, query, where, getDocs, collectionG
 import type { User, Role, Class, Material, Assignment, Submission, Appeal } from '@/lib/types';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
 
-interface DataStore {
-  users: User[];
-  classes: Class[];
-  materials: Material[];
-  assignments: Assignment[];
-  submissions: Submission[];
-  appeals: Appeal[];
-}
-
 interface AuthContextType {
   user: User | null;
   firebaseUser: FirebaseUser | null;
@@ -25,8 +16,6 @@ interface AuthContextType {
   logout: () => void;
   register: (name: string, email: string, role: Role) => Promise<boolean>;
   loading: boolean;
-  data: DataStore;
-  setData: (data: Partial<DataStore>) => void; 
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -48,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (docSnap.exists()) {
           setUser({ ...docSnap.data() as User, id: docSnap.id });
         } else {
-          setUser(null);
+          setUser(null); // User document doesn't exist
         }
         setLoading(false);
       });
@@ -73,71 +62,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user, loading, router, pathname]);
 
-  // Data Fetching Hooks
-  const usersQuery = useMemoFirebase(() => {
-      if (!firestore || user?.role !== 'Admin') return null;
-      return collection(firestore, 'users');
-  }, [user, firestore]);
-  const { data: usersData } = useCollection<User>(usersQuery);
-
-  const classesQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.id) return null;
-    if (user.role === 'Guru') {
-      return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
-    }
-    if (user.role === 'Siswa') {
-        return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
-    }
-    return null;
-  }, [user?.id, user?.role, firestore]);
-  const { data: classesData } = useCollection<Class>(classesQuery);
-  
-  const classIds = useMemo(() => classesData?.map(c => c.id) ?? [], [classesData]);
-
-  const materialsQuery = useMemoFirebase(() => {
-    if (!firestore || classIds.length === 0) return null;
-    return query(collectionGroup(firestore, 'materials'), where('classId', 'in', classIds));
-  }, [classIds, firestore]);
-  const { data: materialsData } = useCollection<Material>(materialsQuery);
-  
-  const assignmentsQuery = useMemoFirebase(() => {
-     if (!firestore || classIds.length === 0) return null;
-    return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', classIds));
-  }, [classIds, firestore]);
-  const { data: assignmentsData } = useCollection<Assignment>(assignmentsQuery);
-  
-  const assignmentIds = useMemo(() => assignmentsData?.map(a => a.id) ?? [], [assignmentsData]);
-
-  const submissionsQuery = useMemoFirebase(() => {
-      if (!firestore || !user?.id) return null;
-      const submissionsRef = collectionGroup(firestore, 'submissions');
-      if (user.role === 'Siswa') {
-        return query(submissionsRef, where('studentId', '==', user.id));
-      }
-      if (user.role === 'Guru' && assignmentIds.length > 0) {
-        return query(submissionsRef, where('assignmentId', 'in', assignmentIds));
-      }
-      return null;
-  }, [user?.id, user?.role, assignmentIds, firestore]);
-  const { data: submissionsData } = useCollection<Submission>(submissionsQuery);
-  
-  const submissionIds = useMemo(() => submissionsData?.map(s => s.id) ?? [], [submissionsData]);
-
-  const appealsQuery = useMemoFirebase(() => {
-      if (!firestore || submissionIds.length === 0) return null;
-      return query(collectionGroup(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
-  }, [submissionIds, firestore]);
-  const { data: appealsData } = useCollection<Appeal>(appealsQuery);
-
-  // Consolidate all data into a single store object
-  const dataStore: DataStore = useMemo(() => ({
-    users: usersData || [],
-    classes: classesData || [],
-    materials: materialsData || [],
-    assignments: assignmentsData || [],
-    submissions: submissionsData || [],
-    appeals: appealsData || [],
-  }), [usersData, classesData, materialsData, assignmentsData, submissionsData, appealsData]);
 
   const login = async (email: string): Promise<boolean> => {
     try {
@@ -173,11 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const setData = (data: Partial<DataStore>) => {
-    console.warn("setData is a placeholder and does not write to Firestore directly.", data);
-  };
-
-  const contextValue = { user, firebaseUser, login, logout, register, loading, data: dataStore, setData };
+  const contextValue = { user, firebaseUser, login, logout, register, loading };
 
   return (
     <AuthContext.Provider value={contextValue}>
