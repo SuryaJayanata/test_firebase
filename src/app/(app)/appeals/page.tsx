@@ -1,13 +1,52 @@
 "use client";
 import { useAuth } from '@/hooks/use-auth';
+import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, collectionGroup, query, where } from 'firebase/firestore';
 import { AppealsClientPage } from '@/components/appeals/appeals-client-page';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { Appeal, Submission, User, Assignment, Class } from '@/lib/types';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 
 
 export default function AppealsPage() {
-    const { data, loading } = useAuth();
+    const { user, loading: authLoading } = useAuth();
+    const { firestore } = useFirebase();
 
-    if (loading) {
+    // Queries for all data needed by AppealsClientPage
+    const appealsQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return collectionGroup(firestore, 'appeals');
+    }, [firestore]);
+
+    const submissionsQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return collectionGroup(firestore, 'submissions');
+    }, [firestore]);
+
+    const usersQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return collection(firestore, 'users');
+    }, [firestore]);
+    
+    const assignmentsQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return collectionGroup(firestore, 'assignments');
+    }, [firestore]);
+
+    const classesQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return collectionGroup(firestore, 'classes');
+    }, [firestore]);
+
+    const { data: appeals, isLoading: appealsLoading } = useCollection<Appeal>(appealsQuery);
+    const { data: submissions, isLoading: submissionsLoading } = useCollection<Submission>(submissionsQuery);
+    const { data: users, isLoading: usersLoading } = useCollection<User>(usersQuery);
+    const { data: assignments, isLoading: assignmentsLoading } = useCollection<Assignment>(assignmentsQuery);
+    const { data: classes, isLoading: classesLoading } = useCollection<Class>(classesQuery);
+
+    const isLoading = authLoading || appealsLoading || submissionsLoading || usersLoading || assignmentsLoading || classesLoading;
+
+    if (isLoading || !appeals || !submissions || !users || !assignments || !classes) {
         return (
             <Card>
                 <CardHeader>
@@ -22,25 +61,13 @@ export default function AppealsPage() {
         )
     }
 
-    // Pass all data to the client, it will filter and handle logic
     return (
         <AppealsClientPage 
-            initialAppeals={data.appeals}
-            allSubmissions={data.submissions}
-            allUsers={data.users}
-            allAssignments={data.assignments}
-            allClasses={data.classes}
+            initialAppeals={appeals}
+            allSubmissions={submissions}
+            allUsers={users}
+            allAssignments={assignments}
+            allClasses={classes}
         />
     )
-}
-
-// Dummy components for skeleton
-function Card({ children }: { children: React.ReactNode }) {
-    return <div className="p-4 border rounded-lg">{children}</div>
-}
-function CardHeader({ children }: { children: React.ReactNode }) {
-    return <div className="mb-4">{children}</div>
-}
-function CardContent({ children, className }: { children: React.ReactNode, className?: string }) {
-    return <div className={className}>{children}</div>
 }

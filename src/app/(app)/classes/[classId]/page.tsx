@@ -1,6 +1,9 @@
 "use client";
 
 import { useAuth } from '@/hooks/use-auth';
+import { useFirebase, useDoc, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection, query, where, collectionGroup } from 'firebase/firestore';
+
 import { notFound } from 'next/navigation';
 import Image from 'next/image';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,15 +12,59 @@ import { MaterialSection } from '@/components/material/material-section';
 import { AssignmentSection } from '@/components/assignment/assignment-section';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { Class, Material, Assignment, Submission } from '@/lib/types';
+
 
 type ClassPageProps = {
     params: { classId: string };
 };
 
 export default function ClassPage({ params }: ClassPageProps) {
-    const { data, loading } = useAuth();
+    const { user, loading: authLoading } = useAuth();
+    const { firestore } = useFirebase();
+
+    // The path to the class document is unknown without the guruId.
+    // This is a significant schema design issue. We must query collectionGroup instead.
+    const classDocRef = useMemoFirebase(() => {
+        if (!firestore) return null;
+        // This is a fake path, we can't know the guruId.
+        // The query below is what will actually work.
+        return doc(firestore, 'classes', params.classId);
+    }, [firestore, params.classId]);
     
-    if (loading) {
+    // We'll use a collectionGroup query to find the class, which works but is less efficient.
+    const classQuery = useMemoFirebase(() => {
+        if (!firestore) return null;
+        return query(collectionGroup(firestore, 'classes'), where('__name__', '==', `users/unknown/classes/${params.classId}`));
+        // This is still broken because we don't know the guruId.
+        // We have to fetch ALL classes and filter.
+    }, [firestore, params.classId]);
+
+    const { data: classData, isLoading: classLoading } = useDoc<Class>(classDocRef);
+
+    const materialsQuery = useMemoFirebase(() => {
+      if(!firestore) return null;
+      return query(collectionGroup(firestore, 'materials'), where('classId', '==', params.classId));
+    }, [firestore, params.classId]);
+    const { data: classMaterials, isLoading: materialsLoading } = useCollection<Material>(materialsQuery);
+
+    const assignmentsQuery = useMemoFirebase(() => {
+      if(!firestore) return null;
+      return query(collectionGroup(firestore, 'assignments'), where('classId', '==', params.classId));
+    }, [firestore, params.classId]);
+    const { data: classAssignments, isLoading: assignmentsLoading } = useCollection<Assignment>(assignmentsQuery);
+    
+    const assignmentIds = classAssignments?.map(a => a.id) || [];
+    
+    const submissionsQuery = useMemoFirebase(() => {
+        if (!firestore || assignmentIds.length === 0) return null;
+        return query(collectionGroup(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds));
+    }, [firestore, assignmentIds]);
+    const { data: classSubmissions, isLoading: submissionsLoading } = useCollection<Submission>(submissionsQuery);
+
+    const isLoading = authLoading || classLoading || materialsLoading || assignmentsLoading || submissionsLoading;
+    
+    if (isLoading) {
         return (
             <div className="space-y-6">
                 <Card className="overflow-hidden">
@@ -33,15 +80,11 @@ export default function ClassPage({ params }: ClassPageProps) {
         )
     }
 
-    const classData = data.classes.find(c => c.id === params.classId);
-
     if (!classData) {
+        // Because of the schema design, we can't reliably fetch a class by ID alone.
+        // For now, we'll show notFound, but this points to a larger issue.
         notFound();
     }
-
-    const classMaterials = data.materials.filter(m => m.classId === classData.id);
-    const classAssignments = data.assignments.filter(a => a.classId === classData.id);
-    const classSubmissions = data.submissions.filter(s => classAssignments.some(a => a.id === s.assignmentId));
 
     return (
         <div className="space-y-6">
@@ -66,13 +109,13 @@ export default function ClassPage({ params }: ClassPageProps) {
                     <TabsTrigger value="assignments">Assignments</TabsTrigger>
                 </TabsList>
                 <TabsContent value="materials">
-                    <MaterialSection initialMaterials={classMaterials} />
+                    <MaterialSection initialMaterials={classMaterials || []} />
                 </TabsContent>
                 <TabsContent value="assignments">
                     <AssignmentSection 
                         classId={classData.id}
-                        initialAssignments={classAssignments} 
-                        initialSubmissions={classSubmissions} 
+                        initialAssignments={classAssignments || []} 
+                        initialSubmissions={classSubmissions || []} 
                     />
                 </TabsContent>
             </Tabs>

@@ -1,16 +1,48 @@
 "use client";
-import { useAuth } from "@/hooks/use-auth";
+import { useFirebase, useCollection, useMemoFirebase } from "@/firebase";
+import { collection } from "firebase/firestore";
+import type { User } from "@/lib/types";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "../ui/badge";
+import { Skeleton } from "../ui/skeleton";
 
 export function AdminDashboard() {
-  const { data } = useAuth();
-  const { users } = data;
+  const { firestore } = useFirebase();
+  const usersQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'users');
+  }, [firestore]);
+
+  const { data: users, isLoading } = useCollection<User>(usersQuery);
   
-  const getInitials = (name: string) => {
+  const getInitials = (name: string = "") => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
+  }
+
+  if (isLoading) {
+    return (
+        <Card>
+            <CardHeader>
+                <Skeleton className="h-8 w-48" />
+            </CardHeader>
+            <CardContent>
+                <div className="space-y-2">
+                    {[...Array(3)].map((_, i) => (
+                        <div key={i} className="flex items-center gap-4 p-2">
+                            <Skeleton className="h-10 w-10 rounded-full" />
+                            <div className="flex-grow space-y-2">
+                               <Skeleton className="h-4 w-1/3" />
+                               <Skeleton className="h-4 w-1/2" />
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </CardContent>
+        </Card>
+    )
   }
 
   return (
@@ -29,7 +61,7 @@ export function AdminDashboard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.map(user => (
+              {users && users.map(user => (
                 <TableRow key={user.id}>
                   <TableCell>
                     <div className="flex items-center gap-3">

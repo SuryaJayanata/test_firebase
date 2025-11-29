@@ -14,28 +14,39 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from "@/components/ui/chart"
-import type { Submission } from "@/lib/types"
-import { assignments } from "@/lib/data"
+import type { Submission, Assignment } from "@/lib/types"
 import { useMemo } from "react"
+import { useCollection, useFirebase, useMemoFirebase } from "@/firebase"
+import { collectionGroup } from "firebase/firestore"
 
 type GradesChartProps = {
     submissions: Submission[];
 }
 
 export function GradesChart({ submissions }: GradesChartProps) {
+  const { firestore } = useFirebase();
+
+  const assignmentsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collectionGroup(firestore, 'assignments');
+  }, [firestore]);
+
+  const { data: assignments, isLoading } = useCollection<Assignment>(assignmentsQuery);
+
   const chartData = useMemo(() => {
+    if (!assignments) return [];
     return submissions
     .filter(s => s.grade)
     .map(s => {
       const assignment = assignments.find(a => a.id === s.assignmentId);
       return {
-        assignment: assignment?.title.split(" ")[1] ?? 'Tugas',
+        assignment: assignment?.title.split(" ")[0] ?? 'Tugas',
         score: s.grade!.score,
       }
     })
-  }, [submissions]);
+  }, [submissions, assignments]);
 
-  if (chartData.length === 0) {
+  if (isLoading || chartData.length === 0) {
     return (
         <Card>
              <CardHeader>
@@ -44,7 +55,7 @@ export function GradesChart({ submissions }: GradesChartProps) {
             </CardHeader>
             <CardContent>
                 <div className="flex flex-col items-center justify-center h-60">
-                    <p className="text-muted-foreground">No graded assignments yet.</p>
+                    <p className="text-muted-foreground">{isLoading ? 'Loading chart...' : 'No graded assignments yet.'}</p>
                 </div>
             </CardContent>
         </Card>
@@ -71,7 +82,7 @@ export function GradesChart({ submissions }: GradesChartProps) {
               tickLine={false}
               tickMargin={10}
               axisLine={false}
-              tickFormatter={(value) => value.slice(0, 6)}
+              tickFormatter={(value) => value.slice(0, 8)}
             />
             <YAxis domain={[0, 100]} />
             <ChartTooltip content={<ChartTooltipContent />} />

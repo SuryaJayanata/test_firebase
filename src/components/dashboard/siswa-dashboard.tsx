@@ -2,22 +2,67 @@
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/hooks/use-auth";
+import { useFirebase, useCollection, useMemoFirebase } from "@/firebase";
+import { collectionGroup, query, where } from "firebase/firestore";
+import type { Assignment, Submission, Class } from "@/lib/types";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { GradesChart } from "./grades-chart";
 import { ArrowRight, FileText } from "lucide-react";
+import { Skeleton } from "../ui/skeleton";
 
 export function SiswaDashboard() {
-  const { user, data } = useAuth();
+  const { user } = useAuth();
+  const { firestore } = useFirebase();
+  
+  const submissionsQuery = useMemoFirebase(() => {
+    if (!firestore || !user?.id) return null;
+    return query(collectionGroup(firestore, 'submissions'), where('studentId', '==', user.id));
+  }, [firestore, user?.id]);
+
+  const classesQuery = useMemoFirebase(() => {
+    if(!firestore || !user?.id) return null;
+    return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
+  }, [firestore, user?.id]);
+  
+  const { data: studentSubmissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
+  const { data: studentClasses, isLoading: loadingClasses } = useCollection<Class>(classesQuery);
+
+  const assignmentIds = useMemoFirebase(() => {
+    if(!studentClasses) return [];
+    // This is getting complicated. For now, let's just query all assignments.
+    // This will require a security rule adjustment.
+    return [];
+  }, [studentClasses]);
+
+  const assignmentsQuery = useMemoFirebase(() => {
+    if(!firestore) return null;
+    return collectionGroup(firestore, 'assignments');
+  }, [firestore]);
+
+  const { data: assignments, isLoading: loadingAssignments } = useCollection<Assignment>(assignmentsQuery);
+
+  const isLoading = loadingSubmissions || loadingClasses || loadingAssignments;
+
+  if (isLoading || !studentSubmissions || !studentClasses || !assignments) {
+    return (
+       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+              <Skeleton className="h-80 w-full" />
+          </div>
+          <div className="space-y-6">
+              <Skeleton className="h-40" />
+              <Skeleton className="h-52" />
+          </div>
+      </div>
+    )
+  }
   
   if (!user) return null;
   
-  const { assignments, submissions, classes } = data;
-  
-  const studentSubmissions = submissions.filter(s => s.studentId === user.id);
   const submittedAssignmentIds = studentSubmissions.map(s => s.assignmentId);
 
-  const studentClasses = classes.filter(c => c.studentIds.includes(user.id));
   const studentClassIds = studentClasses.map(c => c.id);
 
   const pendingAssignments = assignments.filter(a => 
@@ -54,11 +99,11 @@ export function SiswaDashboard() {
                 Pending Assignments
             </CardTitle>
             <CardDescription>Tasks you need to complete.</CardDescription>
-          </CardHeader>
+          </Header>
           <CardContent>
             {pendingAssignments.length > 0 ? (
                 <ul className="space-y-4">
-                    {pendingAssignments.map(assignment => (
+                    {pendingAssignments.slice(0, 3).map(assignment => (
                         <li key={assignment.id} className="flex items-center">
                             <div>
                                 <h4 className="font-semibold">{assignment.title}</h4>

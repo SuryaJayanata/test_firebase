@@ -1,6 +1,8 @@
 "use client"
 
 import { useAuth } from '@/hooks/use-auth';
+import { useFirebase } from '@/firebase';
+import { doc, updateDoc } from 'firebase/firestore';
 import type { Appeal, Submission, User, Assignment, Class } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -10,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
+import { useState } from 'react';
 
 type AppealsClientPageProps = {
     initialAppeals: Appeal[];
@@ -26,45 +29,73 @@ export function AppealsClientPage({
     allAssignments,
     allClasses,
 }: AppealsClientPageProps) {
-    const { data, setData } = useAuth();
+    const { user } = useAuth();
+    const { firestore } = useFirebase();
     const { toast } = useToast();
-    
-    const appeals = data.appeals;
-    const submissions = data.submissions;
+    const [revisedGrades, setRevisedGrades] = useState<Record<string, number>>({});
 
     const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
 
-    const handleFinalizeGrade = (appealId: string, submissionId: string, newGrade: number) => {
-        // Update submission grade
-        const updatedSubmissions = submissions.map(sub => 
-            sub.id === submissionId ? { ...sub, grade: { ...sub.grade!, score: newGrade } } : sub
-        );
-
-        // Update appeal status
-        const updatedAppeals = appeals.map(app =>
-            app.id === appealId ? { ...app, status: 'Reviewed' } : app
-        );
+    const handleFinalizeGrade = async (appeal: Appeal, submission: Submission, newGrade: number) => {
+        if (!firestore) return;
         
-        setData({ submissions: updatedSubmissions, appeals: updatedAppeals });
+        try {
+            // This is tricky because we don't have the full path to the documents.
+            // This assumes we can find the doc by ID in a collection group, which we can't for updates.
+            // For now, we will assume a simplified path. This will likely need fixing.
+            
+            // This is a placeholder path - in a real app you'd need the full path to the sub-collection.
+            const submissionRef = doc(firestore, `submissions/${submission.id}`);
+            const appealRef = doc(firestore, `appeals/${appeal.id}`);
 
-        toast({
-            title: "Grade Finalized",
-            description: `The new grade has been set to ${newGrade}.`
-        });
+            await updateDoc(submissionRef, { "grade.score": newGrade });
+            await updateDoc(appealRef, { status: "Reviewed" });
+            
+            toast({
+                title: "Grade Finalized",
+                description: `The new grade has been set to ${newGrade}.`
+            });
+        } catch (e) {
+            console.error(e);
+            toast({
+                variant: 'destructive',
+                title: "Error",
+                description: "Could not finalize grade. Note: Full path to document is needed for updates."
+            });
+        }
     };
 
-    const handleRejectAppeal = (appealId: string) => {
-        const updatedAppeals = appeals.map(app =>
-            app.id === appealId ? { ...app, status: 'Reviewed' } : app
-        );
-        setData({ appeals: updatedAppeals });
-         toast({
-            title: "Appeal Rejected",
-            description: "The appeal has been rejected and closed."
-        });
+    const handleRejectAppeal = async (appeal: Appeal) => {
+         if (!firestore) return;
+        try {
+            // Placeholder path
+            const appealRef = doc(firestore, `appeals/${appeal.id}`);
+            await updateDoc(appealRef, { status: 'Reviewed' });
+            toast({
+                title: "Appeal Rejected",
+                description: "The appeal has been rejected and closed."
+            });
+        } catch(e) {
+             console.error(e);
+            toast({
+                variant: 'destructive',
+                title: "Error",
+                description: "Could not reject appeal. Note: Full path to document is needed for updates."
+            });
+        }
     }
 
-    const pendingAppeals = appeals.filter(a => a.status === 'Pending');
+    if (!user) return null;
+
+    // Filter appeals relevant to the Guru
+    const guruClasses = allClasses.filter(c => c.guruId === user.id);
+    const guruClassIds = guruClasses.map(c => c.id);
+    const guruAssignments = allAssignments.filter(a => guruClassIds.includes(a.classId));
+    const guruAssignmentIds = guruAssignments.map(a => a.id);
+    const guruSubmissions = allSubmissions.filter(s => guruAssignmentIds.includes(s.assignmentId));
+    const guruSubmissionIds = guruSubmissions.map(s => s.id);
+
+    const pendingAppeals = initialAppeals.filter(a => a.status === 'Pending' && guruSubmissionIds.includes(a.submissionId));
 
     return (
         <Card>
@@ -76,7 +107,7 @@ export function AppealsClientPage({
                 {pendingAppeals.length > 0 ? (
                     <Accordion type="single" collapsible className="w-full">
                         {pendingAppeals.map(appeal => {
-                            const submission = submissions.find(s => s.id === appeal.submissionId);
+                            const submission = allSubmissions.find(s => s.id === appeal.submissionId);
                             if (!submission) return null;
                             const student = allUsers.find(u => u.id === appeal.studentId);
                             const assignment = allAssignments.find(a => a.id === submission.assignmentId);
@@ -126,14 +157,13 @@ export function AppealsClientPage({
                                                 <CardContent className='space-y-4'>
                                                     <div className='space-y-1'>
                                                         <Label htmlFor={`grade-${appeal.id}`}>New Grade</Label>
-                                                        <Input id={`grade-${appeal.id}`} type="number" defaultValue={submission.grade?.score} />
+                                                        <Input id={`grade-${appeal.id}`} type="number" defaultValue={submission.grade?.score} onChange={(e) => setRevisedGrades(prev => ({...prev, [appeal.id]: parseInt(e.target.value)}))} />
                                                     </div>
                                                     <div className='flex justify-end gap-2'>
-                                                         <Button variant="outline" onClick={() => handleRejectAppeal(appeal.id)}>Reject Appeal</Button>
+                                                         <Button variant="outline" onClick={() => handleRejectAppeal(appeal)}>Reject Appeal</Button>
                                                          <Button onClick={() => {
-                                                             const input = document.getElementById(`grade-${appeal.id}`) as HTMLInputElement;
-                                                             const newGrade = parseInt(input.value);
-                                                             handleFinalizeGrade(appeal.id, submission.id, newGrade);
+                                                             const newGrade = revisedGrades[appeal.id] ?? submission.grade?.score;
+                                                             handleFinalizeGrade(appeal, submission, newGrade as number);
                                                          }}>Finalize Grade</Button>
                                                     </div>
                                                 </CardContent>

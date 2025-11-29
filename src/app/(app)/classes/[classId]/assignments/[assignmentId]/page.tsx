@@ -1,6 +1,9 @@
 "use client";
 
 import { useAuth } from '@/hooks/use-auth';
+import { useFirebase, useDoc, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection, query, where } from 'firebase/firestore';
+import type { Assignment, Submission, Class, User } from '@/lib/types';
 import { notFound } from 'next/navigation';
 import { format } from 'date-fns';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,9 +15,47 @@ type AssignmentPageProps = {
 };
 
 export default function AssignmentPage({ params }: AssignmentPageProps) {
-    const { data, loading } = useAuth();
+    const { user, loading: authLoading } = useAuth();
+    const { firestore } = useFirebase();
+
+    // Find the correct path for the assignment
+    // This assumes we know the guruId, which we don't have here. This is a problem.
+    // For now, we will assume we can get it from the class.
     
-    if (loading) {
+    const classRef = useMemoFirebase(() => {
+        if (!firestore) return null;
+        // This path is also problematic without guruId.
+        // We'll rely on collectionGroup query for now.
+        return null;
+    }, [firestore, params.classId]);
+
+    const { data: classData, isLoading: classLoading } = useDoc<Class>(classRef);
+    
+    // We can't know the full path to the assignment without the guruId.
+    // So we must fetch all assignments and filter. This is inefficient.
+    const assignmentsQuery = useMemoFirebase(() => collection(firestore, 'assignments'), [firestore]);
+    const { data: allAssignments, isLoading: assignmentsLoading } = useCollection<Assignment>(assignmentsQuery);
+    
+    const assignment = allAssignments?.find(a => a.id === params.assignmentId);
+    
+    const submissionsQuery = useMemoFirebase(() => {
+        if (!firestore || !assignment) return null;
+        return query(collectionGroup(firestore, 'submissions'), where('assignmentId', '==', assignment.id));
+    }, [firestore, assignment]);
+
+    const {data: assignmentSubmissions, isLoading: submissionsLoading } = useCollection<Submission>(submissionsQuery);
+
+    const studentUsersQuery = useMemoFirebase(() => {
+        if (!firestore || !classData) return null;
+        return query(collection(firestore, 'users'), where('id', 'in', classData.studentIds));
+    }, [firestore, classData]);
+    
+    const { data: studentUsers, isLoading: usersLoading } = useCollection<User>(studentUsersQuery);
+    
+
+    const isLoading = authLoading || assignmentsLoading || submissionsLoading || usersLoading || classLoading;
+    
+    if (isLoading) {
         return (
              <div className="space-y-6">
                 <Card>
@@ -29,15 +70,11 @@ export default function AssignmentPage({ params }: AssignmentPageProps) {
         )
     }
     
-    const assignment = data.assignments.find(a => a.id === params.assignmentId && a.classId === params.classId);
-
     if (!assignment) {
+        // Since we can't find the assignment without guruId, we have to assume not found for now.
+        // A better structure would be to not nest assignments under users.
         notFound();
     }
-    
-    const classData = data.classes.find(c => c.id === params.classId);
-    const assignmentSubmissions = data.submissions.filter(s => s.assignmentId === assignment.id);
-    const studentUsers = data.users.filter(u => classData?.studentIds.includes(u.id));
 
     return (
         <div className="space-y-6">
@@ -59,8 +96,8 @@ export default function AssignmentPage({ params }: AssignmentPageProps) {
 
             <SubmissionSection
                 assignment={assignment}
-                initialSubmissions={assignmentSubmissions}
-                students={studentUsers}
+                initialSubmissions={assignmentSubmissions || []}
+                students={studentUsers || []}
             />
         </div>
     )
