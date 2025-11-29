@@ -28,13 +28,17 @@ service cloud.firestore {
     }
 
     function isClassMember(classId) {
-        let classDoc = get(/databases/$(database)/documents/classes/$(classId));
-        return isSignedIn() && (classDoc.data.guruId == request.auth.uid || request.auth.uid in classDoc.data.studentIds);
+      if (!isSignedIn()) {
+        return false;
+      }
+      let classDoc = get(/databases/$(database)/documents/classes/$(classId));
+      let studentIds = classDoc.data.studentIds;
+      return request.auth.uid == classDoc.data.guruId || (studentIds is list && request.auth.uid in studentIds);
     }
     
-    // User profiles can be read by anyone, but only the owner can write.
+    // User profiles can be read by any signed in user. Only owner can write.
     match /users/{userId} {
-      allow read: if isSignedIn();
+      allow get, list: if isSignedIn();
       allow write: if isOwner(userId);
     }
 
@@ -44,6 +48,11 @@ service cloud.firestore {
       allow read: if isClassMember(classId) || isAdmin();
       allow create: if isGuru();
       allow update, delete: if isOwner(get(/databases/$(database)/documents/classes/$(classId)).data.guruId) || isAdmin();
+    }
+    
+    // Collection group query for classes
+    match /{path=**}/classes/{classId} {
+       allow read: if isClassMember(classId) || isAdmin();
     }
 
     // Assignments can be read by any class member.
