@@ -1,0 +1,101 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { useAuth } from '@/hooks/use-auth';
+import type { Class, User } from '@/lib/types';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { PlusCircle, User as UserIcon } from 'lucide-react';
+import { CreateClassModal } from './create-class-modal';
+import { Badge } from '../ui/badge';
+
+type ClassListProps = {
+  initialClasses: Class[];
+  allUsers: User[];
+};
+
+export function ClassList({ initialClasses, allUsers }: ClassListProps) {
+  const { user } = useAuth();
+  const [classes, setClasses] = useState(initialClasses);
+  const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+
+  if (!user) return null;
+
+  const handleClassCreated = (newClass: Class) => {
+    setClasses(prev => [...prev, newClass]);
+  };
+
+  const relevantClasses = user.role === 'Guru' 
+    ? classes.filter(c => c.guruId === user.id)
+    : classes.filter(c => c.studentIds.includes(user.id));
+    
+  const getGuruName = (guruId: string) => {
+    return allUsers.find(u => u.id === guruId)?.name || 'Unknown';
+  }
+
+  return (
+    <>
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-2xl font-headline font-bold">
+          {user.role === 'Guru' ? 'Your Classes' : 'Enrolled Classes'}
+        </h2>
+        {user.role === 'Guru' && (
+          <Button onClick={() => setCreateModalOpen(true)}>
+            <PlusCircle className="mr-2 h-4 w-4" /> Create Class
+          </Button>
+        )}
+         {user.role === 'Siswa' && (
+          <Button variant="outline">
+            Join Class
+          </Button>
+        )}
+      </div>
+      {relevantClasses.length > 0 ? (
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {relevantClasses.map(c => (
+            <Link href={`/classes/${c.id}`} key={c.id}>
+              <Card className="overflow-hidden h-full flex flex-col hover:border-primary transition-colors">
+                <div className="relative h-40 w-full">
+                  <Image src={c.bannerUrl} alt={c.name} fill style={{objectFit: 'cover'}} data-ai-hint="classroom abstract" />
+                </div>
+                <CardHeader>
+                  <CardTitle className="font-headline text-xl">{c.name}</CardTitle>
+                  <CardDescription className="line-clamp-2">{c.description}</CardDescription>
+                </CardHeader>
+                <CardFooter className="mt-auto flex justify-between bg-muted/50 p-4">
+                  <Badge variant="outline" className="flex items-center gap-2">
+                    <UserIcon className="h-3 w-3" />
+                    {c.studentIds.length} Students
+                  </Badge>
+                  {user.role === 'Siswa' && (
+                    <span className="text-sm text-muted-foreground">
+                        Guru: {getGuruName(c.guruId)}
+                    </span>
+                  )}
+                  {user.role === 'Guru' && (
+                      <Badge variant="secondary">Code: {c.classCode}</Badge>
+                  )}
+                </CardFooter>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <div className="text-center py-16 border-2 border-dashed rounded-lg">
+          <h3 className="text-xl font-semibold">No classes found</h3>
+          <p className="text-muted-foreground mt-2">
+            {user.role === 'Guru' ? "Click 'Create Class' to get started." : "Join a class using a class code."}
+          </p>
+        </div>
+      )}
+      {user.role === 'Guru' && (
+        <CreateClassModal
+          isOpen={isCreateModalOpen}
+          setIsOpen={setCreateModalOpen}
+          onClassCreated={handleClassCreated}
+        />
+      )}
+    </>
+  );
+}

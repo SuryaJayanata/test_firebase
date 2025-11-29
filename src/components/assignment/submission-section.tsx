@@ -1,0 +1,166 @@
+'use client';
+import { useState } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import type { Assignment, Submission, User } from '@/lib/types';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FileUp, Loader, Wand2, Star, MessageSquareQuote, Download, Check, User as UserIcon } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { autoGradeStudentSubmission } from '@/ai/flows/auto-grade-student-submission';
+import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
+import { format } from 'date-fns';
+
+type SubmissionSectionProps = {
+    assignment: Assignment;
+    initialSubmissions: Submission[];
+    students: User[];
+};
+
+export function SubmissionSection({ assignment, initialSubmissions, students }: SubmissionSectionProps) {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    const [submissions, setSubmissions] = useState(initialSubmissions);
+    const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
+
+    const handleGrade = async (submission: Submission) => {
+        setIsLoading(prev => ({ ...prev, [submission.id]: true }));
+        try {
+            const result = await autoGradeStudentSubmission({
+                submissionDataUri: submission.pdfDataUri, // This would be the real data URI
+                keywords: assignment.keywords,
+            });
+            
+            // In a real app, you'd save this to a database
+            setSubmissions(prev => prev.map(s => s.id === submission.id ? { ...s, grade: { score: result.grade, reasoning: result.reasoning, gradedAt: new Date().toISOString() } } : s));
+
+            toast({ title: 'Grading Complete', description: `Score: ${result.grade}` });
+        } catch (error) {
+            console.error(error);
+            toast({ variant: 'destructive', title: 'Grading Failed', description: 'An error occurred during auto-grading.' });
+        } finally {
+             setIsLoading(prev => ({ ...prev, [submission.id]: false }));
+        }
+    };
+
+    if (!user) return null;
+
+    if (user.role === 'Siswa') {
+        const mySubmission = submissions.find(s => s.studentId === user.id);
+        
+        return (
+            <Card>
+                <CardHeader>
+                    <CardTitle className="font-headline">My Submission</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {mySubmission ? (
+                        <div className="space-y-6">
+                            <div className="flex items-center gap-2 text-lg font-semibold text-green-600">
+                                <Check />
+                                <p>Submitted on {format(new Date(mySubmission.submittedAt), "PPP")}</p>
+                            </div>
+                            {mySubmission.grade ? (
+                                <div className='grid md:grid-cols-2 gap-4'>
+                                    <Card className='bg-secondary/30'>
+                                        <CardHeader className="items-center text-center">
+                                            <Star className="h-8 w-8 text-yellow-500 mb-2"/>
+                                            <CardTitle className="font-headline">Your Grade</CardTitle>
+                                        </CardHeader>
+                                        <CardContent className='text-center'>
+                                            <p className='text-7xl font-bold text-primary'>{mySubmission.grade.score}</p>
+                                        </CardContent>
+                                    </Card>
+                                     <Card>
+                                        <CardHeader>
+                                            <CardTitle className="font-headline flex items-center gap-2"><MessageSquareQuote /> AI Reasoning</CardTitle>
+                                        </CardHeader>
+                                        <CardContent>
+                                            <p className='text-muted-foreground italic'>"{mySubmission.grade.reasoning}"</p>
+                                        </CardContent>
+                                    </Card>
+                                    <div className="md:col-span-2 flex justify-end">
+                                        <Button variant="outline">Appeal Grade</Button>
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="text-muted-foreground">Waiting for grading.</p>
+                            )}
+                        </div>
+                    ) : (
+                         <div className="space-y-4 max-w-md mx-auto text-center">
+                             <p>You have not submitted your work for this assignment yet.</p>
+                            <Input id="pdf-upload" type="file" accept=".pdf" className="hidden" />
+                            <Label htmlFor="pdf-upload" className="w-full">
+                                <Button variant="default" asChild className="w-full cursor-pointer">
+                                    <div className="w-full">
+                                        <FileUp className="h-4 w-4 mr-2" />
+                                        <span>Upload Submission (PDF)</span>
+                                    </div>
+                                </Button>
+                            </Label>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+        );
+    }
+    
+    // Guru View
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle className="font-headline">Student Submissions</CardTitle>
+                 <CardDescription>
+                    Review student submissions and use AI to assist with grading.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+                {students.map(student => {
+                    const submission = submissions.find(s => s.studentId === student.id);
+                    const getInitials = (name: string) => name.split(' ').map(n => n[0]).join('').toUpperCase();
+
+                    return (
+                        <Card key={student.id} className="p-4">
+                            <div className="flex items-center gap-4">
+                                <Avatar className="h-12 w-12">
+                                    <AvatarImage src={student.avatarUrl} />
+                                    <AvatarFallback>{getInitials(student.name)}</AvatarFallback>
+                                </Avatar>
+                                <div className="flex-grow">
+                                    <p className="font-semibold">{student.name}</p>
+                                    <p className="text-sm text-muted-foreground">
+                                        {submission ? `Submitted on ${format(new Date(submission.submittedAt), "PPP")}` : 'Not submitted yet'}
+                                    </p>
+                                </div>
+                                {submission && (
+                                     <div className="flex items-center gap-2">
+                                        <Button variant="outline" size="sm"><Download className="h-4 w-4 mr-2"/>View</Button>
+                                        <Button size="sm" onClick={() => handleGrade(submission)} disabled={!!submission.grade || isLoading[submission.id]}>
+                                            {isLoading[submission.id] ? <Loader className="animate-spin h-4 w-4" /> : <><Wand2 className="h-4 w-4 mr-2" /> Grade with AI</>}
+                                        </Button>
+                                     </div>
+                                )}
+                            </div>
+                            {submission?.grade && (
+                                <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4 border-t pt-4">
+                                    <div className="flex flex-col items-center justify-center bg-muted/50 rounded-lg p-4">
+                                        <p className="text-sm text-muted-foreground">Grade</p>
+                                        <p className="text-4xl font-bold text-primary">{submission.grade.score}</p>
+                                    </div>
+                                    <div className="md:col-span-2">
+                                        <h4 className="font-semibold flex items-center gap-2 mb-2"><MessageSquareQuote className="h-4 w-4" /> AI Reasoning</h4>
+                                        <p className="text-sm text-muted-foreground italic">"{submission.grade.reasoning}"</p>
+                                    </div>
+                                </div>
+                            )}
+                        </Card>
+                    )
+                })}
+            </CardContent>
+        </Card>
+    );
+}
+
+// Dummy Label component
+const Label = (props: React.LabelHTMLAttributes<HTMLLabelElement>) => <label {...props} />;

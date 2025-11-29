@@ -1,3 +1,40 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "admin-avatar",
+      "description": "Administrator avatar",
+      "imageUrl": "https://images.unsplash.com/photo-1600180758890-6b94519a8ba6?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw1fHxwZXJzb24lMjBwb3J0cmFpdHxlbnwwfHx8fDE3NjQzNjgzMjZ8MA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "person portrait"
+    },
+    {
+      "id": "guru-avatar",
+      "description": "Guru (teacher) avatar",
+      "imageUrl": "https://images.unsplash.com/photo-1574281570877-bd815ebb50a4?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwzfHx0ZWFjaGVyJTIwcG9ydHJhaXR8ZW58MHx8fHwxNzY0MzEzOTI3fDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "teacher portrait"
+    },
+    {
+      "id": "siswa-avatar",
+      "description": "Siswa (student) avatar",
+      "imageUrl": "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw0fHxzdHVkZW50JTIwcG9ydHJhaXR8ZW58MHx8fHwxNzY0MzIwMDU4fDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "student portrait"
+    },
+    {
+      "id": "class-banner-1",
+      "description": "Class banner for physics",
+      "imageUrl": "https://images.unsplash.com/photo-1758685733987-54952cd1c8c6?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw3fHxzY2llbmNlJTIwY2xhc3Nyb29tfGVufDB8fHx8MTc2NDM5ODI5OXww&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "science classroom"
+    },
+    {
+      "id": "class-banner-2",
+      "description": "Class banner for math",
+      "imageUrl": "https://images.unsplash.com/photo-1758685848697-b5fb55f87407?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHwxMHx8bWF0aCUyMGNoYWxrYm9hcmR8ZW58MHx8fHwxNzY0Mzk4MzAwfDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "math chalkboard"
+    },
+    {
+      "id": "class-banner-3",
+      "description": "Class banner for history",
+      "imageUrl": "https://images.unsplash.com/photo-1640688738996-4f3db1b7ad58?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3NDE5ODJ8MHwxfHNlYXJjaHw5fHxoaXN0b3J5JTIwYm9va3N8ZW58MHx8fHwxNzY0Mzk4MzAwfDA&ixlib=rb-4.1.0&q=80&w=1080",
+      "imageHint": "history books"
+    }
+  ]
 }
