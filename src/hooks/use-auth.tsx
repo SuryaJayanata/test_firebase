@@ -80,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const classesQuery = useMemoFirebase(() => {
     if (!user?.id || !firestore) return null;
     return user.role === 'Guru'
-      ? collection(firestore, `users/${user.id}/classes`)
+      ? query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id))
       : query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
   }, [user, firestore]);
   const { data: classesData } = useCollection<Class>(classesQuery);
@@ -105,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!user?.id || !assignmentIds || assignmentIds.length === 0 || !firestore) return null;
       const submissionsRef = collectionGroup(firestore, 'submissions');
       return user.role === 'Siswa'
-          ? query(submissionsRef, where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id))
+          ? query(submissionsRef, where('studentId', '==', user.id))
           : query(submissionsRef, where('assignmentId', 'in', assignmentIds));
   }, [user, assignmentIds, firestore]);
   const { data: submissionsData } = useCollection<Submission>(submissionsQuery);
@@ -131,7 +131,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string): Promise<boolean> => {
     try {
       await signInWithEmailAndPassword(auth, email, 'password123');
-      // Redirect is handled by useEffect
       return true;
     } catch (error) {
       console.error("Firebase login failed:", error);
@@ -156,7 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         avatarUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/100/100`
       };
       await setDoc(doc(firestore, "users", userCredential.user.uid), newUser);
-      // Redirect is handled by useEffect
       return true;
     } catch (error) {
       console.error("Firebase registration failed:", error);
@@ -164,9 +162,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // This function can be used for optimistic updates in the future, but for now it's a placeholder.
   const setData = (data: Partial<DataStore>) => {
-    console.warn("setData is called, but it's a placeholder for optimistic updates and doesn't write to Firestore directly anymore.", data);
+    console.warn("setData is a placeholder and does not write to Firestore directly.", data);
   };
 
   const contextValue = { user, firebaseUser, login, logout, register, loading, data: dataStore, setData };
