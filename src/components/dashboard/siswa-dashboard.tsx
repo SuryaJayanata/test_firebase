@@ -29,13 +29,6 @@ export function SiswaDashboard() {
   const { data: studentSubmissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
   const { data: studentClasses, isLoading: loadingClasses } = useCollection<Class>(classesQuery);
 
-  const assignmentIds = useMemoFirebase(() => {
-    if(!studentClasses) return [];
-    // This is getting complicated. For now, let's just query all assignments.
-    // This will require a security rule adjustment.
-    return [];
-  }, [studentClasses]);
-
   const assignmentsQuery = useMemoFirebase(() => {
     if(!firestore) return null;
     return collectionGroup(firestore, 'assignments');
@@ -99,7 +92,7 @@ export function SiswaDashboard() {
                 Pending Assignments
             </CardTitle>
             <CardDescription>Tasks you need to complete.</CardDescription>
-          </Header>
+          </CardHeader>
           <CardContent>
             {pendingAssignments.length > 0 ? (
                 <ul className="space-y-4">
