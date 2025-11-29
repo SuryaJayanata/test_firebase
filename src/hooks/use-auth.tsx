@@ -1,33 +1,11 @@
-
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc, onSnapshot, collection, query, where, collectionGroup } from 'firebase/firestore';
-
-import type { User, Role, Class, Material, Assignment, Submission, Appeal } from '@/lib/types';
-import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
-
-// This is a comprehensive data context that will hold all our real-time data.
-interface DataContextType {
-  data: {
-    classes: Class[];
-    materials: Material[];
-    assignments: Assignment[];
-    submissions: Submission[];
-    appeals: Appeal[];
-    users: User[];
-  };
-  setData: (newData: Partial<{
-    classes: Class[];
-    materials: Material[];
-    assignments: Assignment[];
-    submissions: Submission[];
-    appeals: Appeal[];
-    users: User[];
-  }>) => void;
-}
+import { doc, setDoc, onSnapshot } from 'firebase/firestore';
+import type { User, Role } from '@/lib/types';
+import { useFirebase } from '@/firebase';
 
 interface AuthContextType {
   user: User | null;
@@ -36,8 +14,6 @@ interface AuthContextType {
   logout: () => void;
   register: (name: string, email: string, role: Role) => Promise<boolean>;
   loading: boolean;
-  data: DataContextType['data'];
-  setData: DataContextType['setData'];
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -46,20 +22,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { auth, firestore, isUserLoading, user: firebaseUser } = useFirebase();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // This state will hold all of our application's real-time data from Firestore.
-  const [appData, setAppData] = useState<DataContextType['data']>({
-    classes: [],
-    materials: [],
-    assignments: [],
-    submissions: [],
-    appeals: [],
-    users: [],
-  });
-  
-  const setData = (newData: Partial<DataContextType['data']>) => {
-    setAppData(prevData => ({...prevData, ...newData}));
-  }
 
   // Auth user profile listener
   useEffect(() => {
@@ -73,12 +35,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (docSnap.exists()) {
           setUser({ ...docSnap.data() as User, id: docSnap.id });
         } else {
+          // This can happen if user exists in Auth but not in Firestore.
+          // For this app, we'll treat it as logged out.
           setUser(null);
         }
         setLoading(false);
       });
       return () => unsubscribe();
     } else {
+      // No Firebase user
       setUser(null);
       setLoading(false);
     }
@@ -89,11 +54,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Redirect logic
   useEffect(() => {
+    // Don't redirect until loading is false
+    if (loading) return;
+
     const isAuthPage = ['/login', '/register', '/'].includes(pathname);
-    if (!loading && !user && !isAuthPage) {
+    
+    if (!user && !isAuthPage) {
       router.push('/login');
     }
-    if (!loading && user && isAuthPage) {
+    if (user && isAuthPage) {
       router.push('/dashboard');
     }
   }, [user, loading, router, pathname]);
@@ -101,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (email: string): Promise<boolean> => {
     try {
       await signInWithEmailAndPassword(auth, email, 'password123');
+      // onAuthStateChanged and the profile listener will handle the rest
       return true;
     } catch (error) {
       console.error("Firebase login failed:", error);
@@ -110,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     await signOut(auth);
-    setUser(null);
+    setUser(null); // Clear user immediately
     router.push('/');
   };
 
@@ -124,7 +94,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         avatarUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/100/100`
       };
+      // Create user profile in Firestore
       await setDoc(doc(firestore, "users", userCredential.user.uid), newUser);
+      // onAuthStateChanged and the profile listener will handle the rest
       return true;
     } catch (error) {
       console.error("Firebase registration failed:", error);
@@ -132,8 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // The context value now includes our centralized data store and a function to update it.
-  const contextValue = { user, firebaseUser, login, logout, register, loading, data: appData, setData };
+  const contextValue = { user, firebaseUser, login, logout, register, loading };
 
   return (
     <AuthContext.Provider value={contextValue}>

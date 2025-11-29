@@ -1,4 +1,3 @@
-
 "use client";
 import { useState } from 'react';
 import Link from 'next/link';
@@ -12,7 +11,7 @@ import { CreateClassModal } from './create-class-modal';
 import { Badge } from '../ui/badge';
 import { Skeleton } from '../ui/skeleton';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, getDocs, collectionGroup } from 'firebase/firestore';
+import { collection, query, where, collectionGroup } from 'firebase/firestore';
 
 
 export function ClassList() {
@@ -21,21 +20,21 @@ export function ClassList() {
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
 
   const classesQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.id) return null;
+    if (!firestore || !user?.id) return null; // Wait for user
     if (user.role === 'Guru') {
       return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
     }
     if (user.role === 'Siswa') {
-        // This query requires a composite index on (studentIds, __name__) or similar.
-        // For simplicity, we fetch all and filter client-side, but this is not scalable.
-        // A better approach for large scale apps would be a separate 'userClasses' collection.
         return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
     }
     return null;
   }, [user?.id, user?.role, firestore]);
 
+  // This query is fine, it reads from the top-level users collection.
+  const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
+
   const { data: classesData, isLoading: classesLoading } = useCollection<Class>(classesQuery);
-  const { data: usersData, isLoading: usersLoading } = useCollection<User>(collection(firestore, 'users'));
+  const { data: usersData, isLoading: usersLoading } = useCollection<User>(usersQuery);
 
   const loading = authLoading || classesLoading || usersLoading;
 
@@ -64,7 +63,7 @@ export function ClassList() {
     );
   }
 
-  if (!user) return null;
+  if (!user) return null; // Should not happen due to AppLayout protection
 
   const getGuruName = (guruId: string) => {
     return usersData?.find(u => u.id === guruId)?.name || 'Unknown';

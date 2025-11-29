@@ -1,4 +1,3 @@
-
 "use client";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
@@ -14,7 +13,7 @@ import Image from "next/image";
 import { Skeleton } from "../ui/skeleton";
 
 export function GuruDashboard() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { firestore } = useFirebase();
 
   const guruClassesQuery = useMemoFirebase(() => {
@@ -22,30 +21,41 @@ export function GuruDashboard() {
     return query(collectionGroup(firestore, 'classes'), where('guruId', '==', user.id));
   }, [firestore, user?.id]);
 
-  const appealsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
-    // This is broad, but for a guru dashboard, it's acceptable to see all appeals
-    // and filter client-side, assuming the rules allow it for the 'Guru' role.
-    return collectionGroup(firestore, 'appeals');
-  }, [firestore]);
+  const { data: guruClasses, isLoading: loadingClasses } = useCollection<Class>(guruClassesQuery);
   
-  const submissionsQuery = useMemoFirebase(() => {
-     if (!firestore) return null;
-     return collectionGroup(firestore, 'submissions');
-  }, [firestore]);
+  const guruClassIds = useMemoFirebase(() => guruClasses?.map(c => c.id) ?? [], [guruClasses]);
 
+  const guruAssignmentsQuery = useMemoFirebase(() => {
+    if (!firestore || guruClassIds.length === 0) return null;
+    return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', guruClassIds));
+  }, [firestore, guruClassIds]);
+
+  const { data: guruAssignments, isLoading: loadingAssignments } = useCollection(guruAssignmentsQuery);
+  const guruAssignmentIds = useMemoFirebase(() => guruAssignments?.map(a => a.id) ?? [], [guruAssignments]);
+
+  const guruSubmissionsQuery = useMemoFirebase(() => {
+    if (!firestore || guruAssignmentIds.length === 0) return null;
+    return query(collectionGroup(firestore, 'submissions'), where('assignmentId', 'in', guruAssignmentIds));
+  }, [firestore, guruAssignmentIds]);
+
+  const { data: submissions, isLoading: loadingSubmissions } = useCollection<Submission>(guruSubmissionsQuery);
+  const guruSubmissionIds = useMemoFirebase(() => submissions?.map(s => s.id) ?? [], [submissions]);
+
+  const appealsQuery = useMemoFirebase(() => {
+    if (!firestore || guruSubmissionIds.length === 0) return null;
+    return query(collectionGroup(firestore, 'appeals'), where('submissionId', 'in', guruSubmissionIds));
+  }, [firestore, guruSubmissionIds]);
+
+  const { data: appeals, isLoading: loadingAppeals } = useCollection<Appeal>(appealsQuery);
+  
   const usersQuery = useMemoFirebase(() => {
     if(!firestore) return null;
     return collection(firestore, 'users');
   }, [firestore]);
 
-
-  const { data: guruClasses, isLoading: loadingClasses } = useCollection<Class>(guruClassesQuery);
-  const { data: appeals, isLoading: loadingAppeals } = useCollection<Appeal>(appealsQuery);
-  const { data: submissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
   const { data: users, isLoading: loadingUsers } = useCollection<User>(usersQuery);
 
-  const isLoading = loadingClasses || loadingAppeals || loadingSubmissions || loadingUsers;
+  const isLoading = authLoading || loadingClasses || loadingAppeals || loadingSubmissions || loadingUsers || loadingAssignments;
 
   if (isLoading) {
     return (
@@ -60,16 +70,9 @@ export function GuruDashboard() {
     )
   }
   
-  if (!user || !guruClasses || !appeals || !submissions || !users) return null;
+  if (!user) return null;
   
-  const pendingAppeals = appeals.filter(a => {
-      const relevantSubmission = submissions.find(s => s.id === a.submissionId);
-      if (!relevantSubmission) return false;
-      // This logic needs to be more robust. We need to find which class the submission belongs to.
-      // For now, we'll assume a simplified check.
-      return a.status === 'Pending';
-  });
-
+  const pendingAppeals = appeals?.filter(a => a.status === 'Pending') ?? [];
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -88,7 +91,7 @@ export function GuruDashboard() {
             </Link>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
-            {guruClasses.slice(0,2).map(c => (
+            {(guruClasses ?? []).slice(0,2).map(c => (
               <Link href={`/classes/${c.id}`} key={c.id}>
                 <Card className="overflow-hidden hover:shadow-lg transition-shadow">
                     <div className="relative h-32 w-full">
@@ -101,7 +104,7 @@ export function GuruDashboard() {
                 </Card>
               </Link>
             ))}
-             {guruClasses.length === 0 && (
+             {(guruClasses ?? []).length === 0 && (
                 <p className="text-sm text-muted-foreground text-center md:col-span-2 py-4">You haven't created any classes yet.</p>
             )}
           </CardContent>
@@ -128,16 +131,15 @@ export function GuruDashboard() {
                     </TableHeader>
                     <TableBody>
                         {pendingAppeals.map(appeal => {
-                            const submission = submissions.find(s => s.id === appeal.submissionId);
-                            const student = users.find(u => u.id === appeal.studentId);
-                            // This logic is complex and might be flawed without all assignments data.
-                            // We'll render what we can.
-                            const studentClass = guruClasses.find(c => submission && c.studentIds.includes(submission.studentId));
+                            const submission = submissions?.find(s => s.id === appeal.submissionId);
+                            const student = users?.find(u => u.id === appeal.studentId);
+                            const assignment = guruAssignments?.find(a => a.id === submission?.assignmentId);
+                            const studentClass = guruClasses?.find(c => c.id === assignment?.classId);
 
                             return (
                                 <TableRow key={appeal.id}>
-                                    <TableCell>{student?.name}</TableCell>
-                                    <TableCell>{studentClass?.name || 'N/A'}</TableCell>
+                                    <TableCell>{student?.name ?? '...'}</TableCell>
+                                    <TableCell>{studentClass?.name || '...'}</TableCell>
                                     <TableCell className="text-right">
                                         <Link href="/appeals">
                                             <Button variant="ghost" size="icon">

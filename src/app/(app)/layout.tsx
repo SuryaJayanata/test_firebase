@@ -33,20 +33,16 @@ function getTitleFromPathname(pathname: string): string {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  const router = useRouter();
   const pathname = usePathname();
   const [title, setTitle] = useState("Dashboard");
-
-  useEffect(() => {
-    if (!loading && !user) {
-      router.push('/login');
-    }
-  }, [user, loading, router]);
   
   useEffect(() => {
       setTitle(getTitleFromPathname(pathname));
   }, [pathname]);
 
+  // The redirect logic is now handled inside the AuthProvider.
+  // This layout will only render when the user is authenticated.
+  // We show a loading skeleton until the auth status is confirmed.
   if (loading || !user) {
     return (
       <div className="flex min-h-screen w-full">
@@ -64,7 +60,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
          <div className="flex flex-col flex-1">
             <header className="flex h-14 items-center gap-4 border-b bg-background/95 px-4 lg:h-[60px] lg:px-6">
                 <Skeleton className="h-8 w-48" />
-                <Skeleton className="h-10 w-32 rounded-full ml-auto" />
+                <div className="ml-auto flex items-center gap-2">
+                  <Skeleton className="h-8 w-32" />
+                  <Skeleton className="h-8 w-8 rounded-full" />
+                </div>
             </header>
             <main className="flex flex-1 flex-col gap-4 p-4 lg:gap-6 lg:p-6">
                 <Skeleton className="h-full w-full" />

@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState } from "react";
@@ -20,17 +19,14 @@ type AssignmentSectionProps = {
 }
 
 export function AssignmentSection({ classId, initialAssignments, initialSubmissions }: AssignmentSectionProps) {
-    const { user, data, setData } = useAuth();
+    const { user } = useAuth();
     const [isCreateModalOpen, setCreateModalOpen] = useState(false);
     
-    // We get the data from props, not from the now-removed global context.
     const assignments = initialAssignments;
     const submissions = initialSubmissions;
 
     const handleAssignmentCreated = (newAssignment: Assignment) => {
         // This should now trigger a re-fetch or be handled by the real-time listener in the parent component.
-        // For now, we'll optimistically update the state passed via props, though this is not ideal.
-        // A better solution would involve a state management library or lifting state up.
         console.log("New assignment created, parent state should update.", newAssignment);
     };
 

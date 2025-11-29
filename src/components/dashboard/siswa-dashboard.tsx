@@ -1,4 +1,3 @@
-
 "use client";
 import Link from "next/link";
 import { formatDistanceToNow } from "date-fns";
@@ -12,9 +11,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { GradesChart } from "./grades-chart";
 import { ArrowRight, FileText } from "lucide-react";
 import { Skeleton } from "../ui/skeleton";
+import { useMemo } from "react";
 
 export function SiswaDashboard() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { firestore } = useFirebase();
   
   const submissionsQuery = useMemoFirebase(() => {
@@ -22,25 +22,27 @@ export function SiswaDashboard() {
     return query(collectionGroup(firestore, 'submissions'), where('studentId', '==', user.id));
   }, [firestore, user?.id]);
 
+  const { data: studentSubmissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
+
   const classesQuery = useMemoFirebase(() => {
     if(!firestore || !user?.id) return null;
     return query(collectionGroup(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
   }, [firestore, user?.id]);
   
-  const { data: studentSubmissions, isLoading: loadingSubmissions } = useCollection<Submission>(submissionsQuery);
   const { data: studentClasses, isLoading: loadingClasses } = useCollection<Class>(classesQuery);
 
-  // This is inefficient. Ideally, assignments would be fetched based on classIds.
+  const studentClassIds = useMemo(() => studentClasses?.map(c => c.id) ?? [], [studentClasses]);
+
   const assignmentsQuery = useMemoFirebase(() => {
-    if(!firestore) return null;
-    return collectionGroup(firestore, 'assignments');
-  }, [firestore]);
+    if(!firestore || studentClassIds.length === 0) return null;
+    return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', studentClassIds));
+  }, [firestore, studentClassIds]);
 
   const { data: assignments, isLoading: loadingAssignments } = useCollection<Assignment>(assignmentsQuery);
 
-  const isLoading = loadingSubmissions || loadingClasses || loadingAssignments;
+  const isLoading = authLoading || loadingSubmissions || loadingClasses || loadingAssignments;
 
-  if (isLoading || !studentSubmissions || !studentClasses || !assignments) {
+  if (isLoading) {
     return (
        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           <div className="lg:col-span-2">
@@ -54,15 +56,12 @@ export function SiswaDashboard() {
     )
   }
   
-  if (!user) return null;
+  if (!user || !studentSubmissions || !studentClasses || !assignments) return null;
   
   const submittedAssignmentIds = studentSubmissions.map(s => s.assignmentId);
 
-  const studentClassIds = studentClasses.map(c => c.id);
-
   const pendingAssignments = assignments.filter(a => 
     !submittedAssignmentIds.includes(a.id) && 
-    studentClassIds.includes(a.classId) &&
     new Date(a.dueDate) > new Date()
   );
 
@@ -73,25 +72,25 @@ export function SiswaDashboard() {
 
   return (
     <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-            <GradesChart submissions={studentSubmissions} />
-        </div>
+      <div className="lg:col-span-2">
+        <GradesChart submissions={studentSubmissions} />
+      </div>
       
       <div className="space-y-6">
         <Card>
-            <CardHeader>
-                <CardTitle className="font-headline">Overall Grade</CardTitle>
-            </CardHeader>
-            <CardContent className="flex items-center justify-center flex-col">
-                <div className="text-6xl font-bold text-primary">{averageGrade > 0 ? averageGrade.toFixed(1) : 'N/A'}</div>
-                <p className="text-sm text-muted-foreground mt-2">Average score of all assignments</p>
-            </CardContent>
+          <CardHeader>
+            <CardTitle className="font-headline">Overall Grade</CardTitle>
+          </CardHeader>
+          <CardContent className="flex items-center justify-center flex-col">
+            <div className="text-6xl font-bold text-primary">{averageGrade > 0 ? averageGrade.toFixed(1) : 'N/A'}</div>
+            <p className="text-sm text-muted-foreground mt-2">Average score of all assignments</p>
+          </CardContent>
         </Card>
         <Card>
           <CardHeader>
             <CardTitle className="font-headline flex items-center gap-2">
-                <FileText className="h-6 w-6" />
-                Pending Assignments
+              <FileText className="h-6 w-6" />
+              Pending Assignments
             </CardTitle>
             <CardDescription>Tasks you need to complete.</CardDescription>
           </CardHeader>
