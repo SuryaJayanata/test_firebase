@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc, onSnapshot, collection, query, where, addDoc } from 'firebase/firestore';
+import { doc, setDoc, onSnapshot, collection, query, where, getDocs, collectionGroup } from 'firebase/firestore';
 
 import type { User, Role, Class, Material, Assignment, Submission, Appeal } from '@/lib/types';
 import { useFirebase, useCollection, useMemoFirebase } from '@/firebase';
@@ -26,7 +26,7 @@ interface AuthContextType {
   register: (name: string, email: string, role: Role) => Promise<boolean>;
   loading: boolean;
   data: DataStore;
-  setData: (data: Partial<DataStore>) => void; // Kept for optimistic updates if needed
+  setData: (data: Partial<DataStore>) => void; 
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -81,51 +81,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user || !firestore) return null;
     return user.role === 'Guru'
       ? collection(firestore, `users/${user.id}/classes`)
-      : query(collection(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
+      // For students, we cannot directly query based on array-contains on a subcollection path. This is a limitation.
+      // A workaround would involve a top-level `classMembers` collection or denormalizing student data,
+      // but for now, we will fetch all classes and filter client-side. This is NOT scalable.
+      : collectionGroup(firestore, 'classes');
   }, [user, firestore]);
   const { data: classesData } = useCollection<Class>(classesQuery);
   
-  const classIds = useMemo(() => classesData?.map(c => c.id) ?? [], [classesData]);
+  const studentClasses = useMemo(() => {
+    if (user?.role === 'Siswa' && classesData) {
+      return classesData.filter(c => c.studentIds?.includes(user.id))
+    }
+    return classesData;
+  }, [classesData, user]);
+
+
+  const classIds = useMemo(() => studentClasses?.map(c => c.id) ?? [], [studentClasses]);
 
   const materialsQuery = useMemoFirebase(() => {
-    if (classIds.length === 0) return null;
-    return query(collection(firestore, 'materials'), where('classId', 'in', classIds));
+    if (classIds.length === 0 || !firestore) return null;
+    // We must query the collection group as materials are nested
+    return query(collectionGroup(firestore, 'materials'), where('classId', 'in', classIds));
   }, [classIds, firestore]);
   const { data: materialsData } = useCollection<Material>(materialsQuery);
-
+  
   const assignmentsQuery = useMemoFirebase(() => {
-     if (classIds.length === 0) return null;
-    return query(collection(firestore, 'assignments'), where('classId', 'in', classIds));
+     if (classIds.length === 0 || !firestore) return null;
+    return query(collectionGroup(firestore, 'assignments'), where('classId', 'in', classIds));
   }, [classIds, firestore]);
   const { data: assignmentsData } = useCollection<Assignment>(assignmentsQuery);
   
   const assignmentIds = useMemo(() => assignmentsData?.map(a => a.id) ?? [], [assignmentsData]);
 
   const submissionsQuery = useMemoFirebase(() => {
-      if (!user || assignmentIds.length === 0) return null;
+      if (!user || assignmentIds.length === 0 || !firestore) return null;
+      const submissionsRef = collectionGroup(firestore, 'submissions');
       return user.role === 'Siswa'
-          ? query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id))
-          : query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds));
+          ? query(submissionsRef, where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id))
+          : query(submissionsRef, where('assignmentId', 'in', assignmentIds));
   }, [user, assignmentIds, firestore]);
   const { data: submissionsData } = useCollection<Submission>(submissionsQuery);
   
   const submissionIds = useMemo(() => submissionsData?.map(s => s.id) ?? [], [submissionsData]);
 
   const appealsQuery = useMemoFirebase(() => {
-      if (submissionIds.length === 0) return null;
-      return query(collection(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
+      if (submissionIds.length === 0 || !firestore) return null;
+      return query(collectionGroup(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
   }, [submissionIds, firestore]);
   const { data: appealsData } = useCollection<Appeal>(appealsQuery);
 
   // Consolidate all data into a single store object
   const dataStore: DataStore = useMemo(() => ({
     users: usersData || [],
-    classes: classesData || [],
+    classes: studentClasses || [],
     materials: materialsData || [],
     assignments: assignmentsData || [],
     submissions: submissionsData || [],
     appeals: appealsData || [],
-  }), [usersData, classesData, materialsData, assignmentsData, submissionsData, appealsData]);
+  }), [usersData, studentClasses, materialsData, assignmentsData, submissionsData, appealsData]);
 
   const login = async (email: string): Promise<boolean> => {
     try {
