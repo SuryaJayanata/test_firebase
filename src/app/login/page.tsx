@@ -14,14 +14,15 @@ export default function LoginPage() {
   const { login } = useAuth();
   const { toast } = useToast();
   const [email, setEmail] = useState('guru@example.com');
+  const [password, setPassword] = useState('password123'); // Added for potential future use, but logic uses fixed password.
 
-  const handleLogin = () => {
-    const success = login(email);
+  const handleLogin = async () => {
+    const success = await login(email);
     if (!success) {
       toast({
         variant: "destructive",
         title: "Login Failed",
-        description: "No user found with that email address.",
+        description: "Please check your email and password.",
       });
     }
   };
@@ -50,6 +51,16 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
+            </div>
+             <div className="flex flex-col space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input 
+                id="password" 
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+               <p className="text-xs text-muted-foreground">Default password is "password123"</p>
             </div>
           </div>
         </CardContent>

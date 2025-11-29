@@ -1,16 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { Auth, User as FirebaseUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { doc, setDoc, getDoc, collection, getDocs, query, where, Firestore } from 'firebase/firestore';
+
 import type { User, Role, Class, Material, Assignment, Submission, Appeal } from '@/lib/types';
-import { 
-    users as initialUsers, 
-    classes as initialClasses,
-    materials as initialMaterials,
-    assignments as initialAssignments,
-    submissions as initialSubmissions,
-    appeals as initialAppeals
-} from '@/lib/data';
+import { useFirebase, useUser, useCollection, useMemoFirebase } from '@/firebase';
 
 interface DataStore {
   users: User[];
@@ -23,132 +19,160 @@ interface DataStore {
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string) => boolean;
+  firebaseUser: FirebaseUser | null;
+  login: (email: string) => Promise<boolean>;
   logout: () => void;
-  register: (name: string, email: string, role: Role) => boolean;
+  register: (name: string, email: string, role: Role) => Promise<boolean>;
   loading: boolean;
   data: DataStore;
-  setData: (data: Partial<DataStore>) => void;
+  setData: (data: Partial<DataStore>) => void; // This will now likely be used for optimistic updates or specific local state
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Initial seed data if localStorage is empty
-const seedData = () => {
-    initialUsers.push(
-        { id: 'user-1', name: 'Admin', email: 'admin@example.com', role: 'Admin', avatarUrl: 'https://picsum.photos/seed/admin/100/100' },
-        { id: 'user-2', name: 'Budi Guru', email: 'guru@example.com', role: 'Guru', avatarUrl: 'https://picsum.photos/seed/guru/100/100' },
-        { id: 'user-3', name: 'Ani Siswa', email: 'siswa@example.com', role: 'Siswa', avatarUrl: 'https://picsum.photos/seed/siswa/100/100' }
-    );
-};
-
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { auth, firestore, isUserLoading, user: firebaseUser } = useFirebase();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [data, setStore] = useState<DataStore>({
-      users: [],
-      classes: [],
-      materials: [],
-      assignments: [],
-      submissions: [],
-      appeals: [],
-  });
   const router = useRouter();
   const pathname = usePathname();
 
+  // Fetch user profile from Firestore when firebaseUser changes
   useEffect(() => {
-    setLoading(true);
-    try {
-      const storedData = localStorage.getItem('classmate-ai-data');
-      let appData: DataStore;
-
-      if (storedData) {
-        appData = JSON.parse(storedData);
-      } else {
-        // Seed initial data if nothing in storage
-        seedData();
-        appData = {
-          users: initialUsers,
-          classes: initialClasses,
-          materials: initialMaterials,
-          assignments: initialAssignments,
-          submissions: initialSubmissions,
-          appeals: initialAppeals
-        };
-        localStorage.setItem('classmate-ai-data', JSON.stringify(appData));
-      }
-      
-      setStore(appData);
-
-      const storedUserId = localStorage.getItem('classmate-ai-user-id');
-      if (storedUserId) {
-        const foundUser = appData.users.find(u => u.id === storedUserId);
-        setUser(foundUser || null);
-        if (!foundUser && !['/login', '/register', '/'].includes(pathname)) {
-            router.push('/');
+    const fetchUserProfile = async () => {
+      if (firebaseUser) {
+        const userDocRef = doc(firestore, "users", firebaseUser.uid);
+        const userDocSnap = await getDoc(userDocRef);
+        if (userDocSnap.exists()) {
+          setUser(userDocSnap.data() as User);
+        } else {
+          // Handle case where user is authenticated but profile doesn't exist
+          setUser(null); 
         }
       } else {
         setUser(null);
-        if (!['/login', '/register', '/'].includes(pathname)) {
-            router.push('/');
-        }
       }
-    } catch (error) {
-      console.error("Could not access local storage or parse data", error);
-      setUser(null);
-      // Handle data reset on error if needed
-    } finally {
       setLoading(false);
-    }
-  }, [router, pathname]);
-  
-  const setData = (newData: Partial<DataStore>) => {
-      setStore(prevData => {
-          const updatedData = { ...prevData, ...newData };
-          localStorage.setItem('classmate-ai-data', JSON.stringify(updatedData));
-          return updatedData;
-      });
-  };
+    };
 
-  const login = (email: string): boolean => {
-    const foundUser = data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (foundUser) {
-      setUser(foundUser);
-      localStorage.setItem('classmate-ai-user-id', foundUser.id);
+    if (!isUserLoading) {
+      fetchUserProfile();
+    }
+  }, [firebaseUser, isUserLoading, firestore]);
+  
+  // Data fetching from firestore
+  const usersQuery = useMemoFirebase(() => collection(firestore, 'users'), [firestore]);
+  const { data: usersData } = useCollection<User>(usersQuery);
+  
+  const classesQuery = useMemoFirebase(() => {
+      if (!user) return null;
+      if (user.role === 'Guru') {
+          return query(collection(firestore, 'classes'), where('guruId', '==', user.id));
+      }
+      return query(collection(firestore, 'classes'), where('studentIds', 'array-contains', user.id));
+  }, [firestore, user]);
+  const { data: classesData } = useCollection<Class>(classesQuery);
+
+  const assignmentsCollectionRef = useMemoFirebase(() => {
+    if (!classesData || classesData.length === 0) return null;
+    const classIds = classesData.map(c => c.id);
+    return query(collection(firestore, 'assignments'), where('classId', 'in', classIds));
+  }, [firestore, classesData]);
+  const { data: assignmentsData } = useCollection<Assignment>(assignmentsCollectionRef);
+  
+  const materialsCollectionRef = useMemoFirebase(() => {
+    if (!classesData || classesData.length === 0) return null;
+    const classIds = classesData.map(c => c.id);
+    return query(collection(firestore, 'materials'), where('classId', 'in', classIds));
+  }, [firestore, classesData]);
+  const { data: materialsData } = useCollection<Material>(materialsCollectionRef);
+  
+  const submissionsCollectionRef = useMemoFirebase(() => {
+    if (!assignmentsData || assignmentsData.length === 0) return null;
+    const assignmentIds = assignmentsData.map(a => a.id);
+    if(user?.role === 'Siswa') {
+        return query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds), where('studentId', '==', user.id));
+    }
+    return query(collection(firestore, 'submissions'), where('assignmentId', 'in', assignmentIds));
+  }, [firestore, assignmentsData, user]);
+  const { data: submissionsData } = useCollection<Submission>(submissionsCollectionRef);
+
+  const appealsCollectionRef = useMemoFirebase(() => {
+    if (!submissionsData || submissionsData.length === 0) return null;
+    const submissionIds = submissionsData.map(s => s.id);
+    return query(collection(firestore, 'appeals'), where('submissionId', 'in', submissionIds));
+  }, [firestore, submissionsData]);
+  const { data: appealsData } = useCollection<Appeal>(appealsCollectionRef);
+  
+  const allData: DataStore = useMemo(() => ({
+      users: usersData || [],
+      classes: classesData || [],
+      assignments: assignmentsData || [],
+      materials: materialsData || [],
+      submissions: submissionsData || [],
+      appeals: appealsData || [],
+  }), [usersData, classesData, assignmentsData, materialsData, submissionsData, appealsData]);
+
+
+  // Redirect logic
+  useEffect(() => {
+    if (!loading && !user && !['/login', '/register', '/'].includes(pathname)) {
+      router.push('/login');
+    }
+    if (!loading && user && ['/login', '/register', '/'].includes(pathname)) {
+      router.push('/dashboard');
+    }
+  }, [user, loading, router, pathname]);
+
+  const login = async (email: string): Promise<boolean> => {
+    try {
+      // NOTE: For simplicity, we are using a fixed password. In a real app, you'd get this from the user.
+      await signInWithEmailAndPassword(auth, email, 'password123');
       router.push('/dashboard');
       return true;
+    } catch (error) {
+      console.error("Firebase login failed:", error);
+      return false;
     }
-    return false;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    await signOut(auth);
     setUser(null);
-    localStorage.removeItem('classmate-ai-user-id');
     router.push('/');
   };
 
-  const register = (name: string, email: string, role: Role): boolean => {
-    if (data.users.some(u => u.email.toLowerCase() === email.toLowerCase())) {
-        return false; // User already exists
-    }
-    const newUser: User = {
-        id: `user-${Date.now()}`,
+  const register = async (name: string, email: string, role: Role): Promise<boolean> => {
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, 'password123'); // Fixed password
+      const newUser: User = {
+        id: userCredential.user.uid,
         name,
         email,
         role,
         avatarUrl: `https://picsum.photos/seed/${name}/100/100`
-    };
-    
-    setData({ users: [...data.users, newUser] });
-    
-    // Automatically log in the new user
-    setUser(newUser);
-    localStorage.setItem('classmate-ai-user-id', newUser.id);
-    router.push('/dashboard');
-    return true;
+      };
+      
+      // Create user profile in Firestore
+      await setDoc(doc(firestore, "users", userCredential.user.uid), newUser);
+
+      setUser(newUser);
+      router.push('/dashboard');
+      return true;
+    } catch (error) {
+      console.error("Firebase registration failed:", error);
+      return false;
+    }
   };
 
-  const contextValue = { user, login, logout, register, loading, data, setData };
+  const setData = (newData: Partial<DataStore>) => {
+    // This function will need to be re-thought with Firestore.
+    // For now, it could be used for optimistic updates or local state changes.
+    // However, direct writes to Firestore are preferred.
+    console.warn("setData is called, but writes should go to Firestore directly.");
+  };
+
+  const contextValue = { user, firebaseUser, login, logout, register, loading: isUserLoading || loading, data: allData, setData };
 
   return (
     <AuthContext.Provider value={contextValue}>

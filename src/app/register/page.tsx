@@ -17,9 +17,10 @@ export default function RegisterPage() {
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('password123'); // Default password
   const [role, setRole] = useState<Role>("Siswa");
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     if (!name || !email || !role) {
       toast({
         variant: "destructive",
@@ -28,12 +29,12 @@ export default function RegisterPage() {
       });
       return;
     }
-    const success = register(name, email, role);
+    const success = await register(name, email, role);
     if (!success) {
       toast({
         variant: "destructive",
         title: "Registration Failed",
-        description: "A user with this email already exists.",
+        description: "An account with this email may already exist.",
       });
     }
   };
@@ -70,6 +71,16 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input 
+                id="password" 
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+               <p className="text-xs text-muted-foreground">Default password is "password123"</p>
             </div>
             <div className="space-y-2">
                 <Label>I am a...</Label>

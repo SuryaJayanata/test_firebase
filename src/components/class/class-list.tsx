@@ -9,28 +9,43 @@ import { Button } from '@/components/ui/button';
 import { PlusCircle, User as UserIcon } from 'lucide-react';
 import { CreateClassModal } from './create-class-modal';
 import { Badge } from '../ui/badge';
+import { Skeleton } from '../ui/skeleton';
 
-type ClassListProps = {
-  initialClasses: Class[];
-  allUsers: User[];
-};
-
-export function ClassList({ initialClasses, allUsers }: ClassListProps) {
-  const { user, data, setData } = useAuth();
+export function ClassList() {
+  const { user, data, loading } = useAuth();
   const [isCreateModalOpen, setCreateModalOpen] = useState(false);
+
+  if (loading) {
+    return (
+      <div>
+        <div className="flex justify-between items-center mb-6">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-10 w-36" />
+        </div>
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {[...Array(3)].map((_, i) => (
+            <Card key={i}>
+              <Skeleton className="h-40 w-full" />
+              <CardHeader>
+                <Skeleton className="h-6 w-3/4 mb-2" />
+                <Skeleton className="h-4 w-full" />
+              </CardHeader>
+              <CardFooter className="bg-muted/50 p-4">
+                 <Skeleton className="h-6 w-24" />
+              </CardFooter>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (!user) return null;
 
-  const handleClassCreated = (newClass: Class) => {
-    setData({ classes: [...data.classes, newClass] });
-  };
-
-  const relevantClasses = user.role === 'Guru' 
-    ? data.classes.filter(c => c.guruId === user.id)
-    : data.classes.filter(c => c.studentIds.includes(user.id));
+  const relevantClasses = data.classes;
     
   const getGuruName = (guruId: string) => {
-    return allUsers.find(u => u.id === guruId)?.name || 'Unknown';
+    return data.users.find(u => u.id === guruId)?.name || 'Unknown';
   }
 
   return (
@@ -92,7 +107,6 @@ export function ClassList({ initialClasses, allUsers }: ClassListProps) {
         <CreateClassModal
           isOpen={isCreateModalOpen}
           setIsOpen={setCreateModalOpen}
-          onClassCreated={handleClassCreated}
         />
       )}
     </>

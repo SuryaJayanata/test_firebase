@@ -14,23 +14,30 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useFirebase } from '@/firebase';
+import { collection, addDoc } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 type CreateClassModalProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
-  onClassCreated: (newClass: Class) => void;
+  // onClassCreated is no longer needed as we write directly to Firestore
 };
 
-export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateClassModalProps) {
+export function CreateClassModal({ isOpen, setIsOpen }: CreateClassModalProps) {
   const { user } = useAuth();
+  const { firestore } = useFirebase();
+  const { toast } = useToast();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!name || !description || !user) return;
 
-    const newClass: Class = {
-      id: `class-${Date.now()}`,
+    setIsLoading(true);
+
+    const newClassData = {
       name,
       description,
       guruId: user.id,
@@ -39,10 +46,26 @@ export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateCl
       bannerUrl: `https://picsum.photos/seed/${name.replace(/\s/g, '')}/800/200`,
     };
 
-    onClassCreated(newClass);
-    setIsOpen(false);
-    setName('');
-    setDescription('');
+    try {
+      const docRef = await addDoc(collection(firestore, "classes"), newClassData);
+      // The useCollection hook will automatically update the UI
+      toast({
+        title: "Class Created",
+        description: `${name} has been successfully created.`
+      })
+      setIsOpen(false);
+      setName('');
+      setDescription('');
+    } catch (error) {
+      console.error("Error creating class: ", error);
+       toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Could not create the class. Please try again."
+      })
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -72,7 +95,9 @@ export function CreateClassModal({ isOpen, setIsOpen, onClassCreated }: CreateCl
           </div>
         </div>
         <DialogFooter>
-          <Button type="submit" onClick={handleSubmit}>Create Class</Button>
+          <Button type="submit" onClick={handleSubmit} disabled={isLoading}>
+            {isLoading ? "Creating..." : "Create Class"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
