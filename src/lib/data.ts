@@ -60,7 +60,7 @@ export const assignments: Assignment[] = [
   },
 ];
 
-export const submissions: Submission[] = [
+export let submissions: Submission[] = [
     {
         id: 'sub-1',
         assignmentId: 'assign-2',
@@ -87,7 +87,7 @@ export const submissions: Submission[] = [
     }
 ];
 
-export const appeals: Appeal[] = [
+export let appeals: Appeal[] = [
     {
         id: 'appeal-1',
         submissionId: 'sub-2',

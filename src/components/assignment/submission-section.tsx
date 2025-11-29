@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import type { Assignment, Submission, User } from '@/lib/types';
+import type { Assignment, Submission, User, Appeal } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,8 @@ import { useToast } from '@/hooks/use-toast';
 import { autoGradeStudentSubmission } from '@/ai/flows/auto-grade-student-submission';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { format } from 'date-fns';
+import { AppealGradeModal } from './appeal-grade-modal';
+import { appeals as initialAppealsData } from '@/lib/data';
 
 type SubmissionSectionProps = {
     assignment: Assignment;
@@ -23,6 +25,8 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
     const [submissions, setSubmissions] = useState(initialSubmissions);
     const [isLoading, setIsLoading] = useState<Record<string, boolean>>({});
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [isAppealModalOpen, setAppealModalOpen] = useState(false);
+    const [appeals, setAppeals] = useState(initialAppealsData);
 
     const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         if (event.target.files && event.target.files[0]) {
@@ -86,76 +90,93 @@ export function SubmissionSection({ assignment, initialSubmissions, students }: 
              setIsLoading(prev => ({ ...prev, [submission.id]: false }));
         }
     };
+    
+    const handleAppealSubmitted = (newAppeal: Appeal) => {
+        setAppeals(prev => [...prev, newAppeal]);
+    };
 
     if (!user) return null;
 
     if (user.role === 'Siswa') {
         const mySubmission = submissions.find(s => s.studentId === user.id);
+        const hasAppealed = mySubmission && appeals.some(a => a.submissionId === mySubmission.id);
         
         return (
-            <Card>
-                <CardHeader>
-                    <CardTitle className="font-headline">My Submission</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {mySubmission ? (
-                        <div className="space-y-6">
-                            <div className="flex items-center gap-2 text-lg font-semibold text-green-600">
-                                <Check />
-                                <p>Submitted on {format(new Date(mySubmission.submittedAt), "PPP")}</p>
+            <>
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="font-headline">My Submission</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {mySubmission ? (
+                            <div className="space-y-6">
+                                <div className="flex items-center gap-2 text-lg font-semibold text-green-600">
+                                    <Check />
+                                    <p>Submitted on {format(new Date(mySubmission.submittedAt), "PPP")}</p>
+                                </div>
+                                {mySubmission.grade ? (
+                                    <div className='grid md:grid-cols-2 gap-4'>
+                                        <Card className='bg-secondary/30'>
+                                            <CardHeader className="items-center text-center">
+                                                <Star className="h-8 w-8 text-yellow-500 mb-2"/>
+                                                <CardTitle className="font-headline">Your Grade</CardTitle>
+                                            </CardHeader>
+                                            <CardContent className='text-center'>
+                                                <p className='text-7xl font-bold text-primary'>{mySubmission.grade.score}</p>
+                                            </CardContent>
+                                        </Card>
+                                        <Card>
+                                            <CardHeader>
+                                                <CardTitle className="font-headline flex items-center gap-2"><MessageSquareQuote /> AI Reasoning</CardTitle>
+                                            </CardHeader>
+                                            <CardContent>
+                                                <p className='text-muted-foreground italic'>"{mySubmission.grade.reasoning}"</p>
+                                            </CardContent>
+                                        </Card>
+                                        <div className="md:col-span-2 flex justify-end">
+                                            <Button variant="outline" onClick={() => setAppealModalOpen(true)} disabled={hasAppealed}>
+                                                {hasAppealed ? 'Banding Telah Diajukan' : 'Ajukan Banding Nilai'}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <p className="text-muted-foreground">Waiting for grading.</p>
+                                )}
                             </div>
-                            {mySubmission.grade ? (
-                                <div className='grid md:grid-cols-2 gap-4'>
-                                    <Card className='bg-secondary/30'>
-                                        <CardHeader className="items-center text-center">
-                                            <Star className="h-8 w-8 text-yellow-500 mb-2"/>
-                                            <CardTitle className="font-headline">Your Grade</CardTitle>
-                                        </CardHeader>
-                                        <CardContent className='text-center'>
-                                            <p className='text-7xl font-bold text-primary'>{mySubmission.grade.score}</p>
-                                        </CardContent>
-                                    </Card>
-                                     <Card>
-                                        <CardHeader>
-                                            <CardTitle className="font-headline flex items-center gap-2"><MessageSquareQuote /> AI Reasoning</CardTitle>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <p className='text-muted-foreground italic'>"{mySubmission.grade.reasoning}"</p>
-                                        </CardContent>
-                                    </Card>
-                                    <div className="md:col-span-2 flex justify-end">
-                                        <Button variant="outline">Appeal Grade</Button>
+                        ) : (
+                            <div className="space-y-4 max-w-md mx-auto text-center">
+                                <p>You have not submitted your work for this assignment yet.</p>
+                                <Input id="pdf-upload" type="file" accept=".pdf" className="hidden" onChange={handleFileChange} />
+                                <Label htmlFor="pdf-upload" className="w-full">
+                                    <div className="w-full flex items-center justify-center gap-2 border-2 border-dashed rounded-lg p-6 cursor-pointer hover:bg-muted/50">
+                                        <FileUp className="h-6 w-6 text-muted-foreground" />
+                                        <span className="text-muted-foreground">{selectedFile ? selectedFile.name : "Choose a PDF file"}</span>
                                     </div>
-                                </div>
-                            ) : (
-                                <p className="text-muted-foreground">Waiting for grading.</p>
-                            )}
-                        </div>
-                    ) : (
-                         <div className="space-y-4 max-w-md mx-auto text-center">
-                             <p>You have not submitted your work for this assignment yet.</p>
-                            <Input id="pdf-upload" type="file" accept=".pdf" className="hidden" onChange={handleFileChange} />
-                            <Label htmlFor="pdf-upload" className="w-full">
-                                <div className="w-full flex items-center justify-center gap-2 border-2 border-dashed rounded-lg p-6 cursor-pointer hover:bg-muted/50">
-                                    <FileUp className="h-6 w-6 text-muted-foreground" />
-                                    <span className="text-muted-foreground">{selectedFile ? selectedFile.name : "Choose a PDF file"}</span>
-                                </div>
-                            </Label>
-                             {selectedFile && (
-                                <div className="flex flex-col items-center gap-4">
-                                    <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/50">
-                                        <FileIcon className="h-4 w-4" />
-                                        <p className="text-sm font-mono">{selectedFile.name}</p>
+                                </Label>
+                                {selectedFile && (
+                                    <div className="flex flex-col items-center gap-4">
+                                        <div className="flex items-center gap-2 p-2 border rounded-md bg-muted/50">
+                                            <FileIcon className="h-4 w-4" />
+                                            <p className="text-sm font-mono">{selectedFile.name}</p>
+                                        </div>
+                                        <Button onClick={handleFileUpload} disabled={isLoading['upload']}>
+                                            {isLoading['upload'] ? <Loader className="animate-spin" /> : "Submit Assignment"}
+                                        </Button>
                                     </div>
-                                    <Button onClick={handleFileUpload} disabled={isLoading['upload']}>
-                                        {isLoading['upload'] ? <Loader className="animate-spin" /> : "Submit Assignment"}
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+                                )}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+                {mySubmission && mySubmission.grade && (
+                    <AppealGradeModal
+                        isOpen={isAppealModalOpen}
+                        setIsOpen={setAppealModalOpen}
+                        submission={mySubmission}
+                        onAppealSubmitted={handleAppealSubmitted}
+                    />
+                )}
+            </>
         );
     }
     
